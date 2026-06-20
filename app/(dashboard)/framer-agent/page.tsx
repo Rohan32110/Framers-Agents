@@ -238,8 +238,13 @@ function DashboardSkeleton() {
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function FramerAgentHomePage() {
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+
   const { ctx, loading, error, retry } = useStudentData()
   const greet = useGreeting()
+
+  if (!mounted) return <div className="min-h-screen bg-[#0A0A0F]" />
 
   const firstName =
     ctx?.student?.fullName?.split(' ')[0] ??
