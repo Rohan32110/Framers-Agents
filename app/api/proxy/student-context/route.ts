@@ -10,6 +10,15 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Missing authorization header' }, { status: 401 })
   }
 
+  // Debug: log the issuer of the JWT so we can confirm it matches Framedit's Supabase project
+  try {
+    const tokenPayload = authHeader.replace('Bearer ', '').split('.')[1]
+    if (tokenPayload) {
+      const decoded = JSON.parse(Buffer.from(tokenPayload, 'base64').toString('utf-8'))
+      console.log('[v0] proxy token iss:', decoded.iss, '| sub:', decoded.sub, '| exp:', new Date((decoded.exp ?? 0) * 1000).toISOString())
+    }
+  } catch { /* ignore decode errors */ }
+
   try {
     const upstream = await fetch('https://framedit.tech/api/agent/student-context', {
       method: 'GET',
