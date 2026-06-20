@@ -69,33 +69,43 @@ function executeToolCall(
   switch (name) {
     case 'get_upcoming_exams': {
       const days = args.days || 14
-      return ctx.upcomingExams
+      const exams = ctx.upcomingExams ?? ctx.upcomingEvents?.filter(e => e.eventType === 'exam' || e.eventType === 'ct') ?? []
+      return exams
         .filter((e) => {
           const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
           return d <= days
         })
         .map((e) => ({
-          course: e.course,
+          course: (e as {course?: string}).course ?? (e as {description?: string}).description ?? '',
           date: e.date,
           daysUntil: Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000),
-          topics: e.topics,
         }))
     }
 
     case 'get_weak_topics': {
-      return ctx.syllabusProgress
-        .filter((p) => p.total > 0 && p.completed / p.total < 0.7)
-        .map((p) => ({
-          course: p.course,
-          completed: p.completed,
-          total: p.total,
-          percentDone: Math.round((p.completed / p.total) * 100),
-        }))
+      const progress = ctx.syllabusProgress ?? []
+      const courseProgress = ctx.courses?.filter(c => c.totalTopics > 0 && c.progressPercent < 70).map(c => ({
+        course: c.name,
+        completed: c.completedTopics,
+        total: c.totalTopics,
+        percentDone: c.progressPercent,
+      })) ?? []
+      if (progress.length > 0) {
+        return progress
+          .filter((p) => p.total > 0 && p.completed / p.total < 0.7)
+          .map((p) => ({
+            course: p.course,
+            completed: p.completed,
+            total: p.total,
+            percentDone: Math.round((p.completed / p.total) * 100),
+          }))
+      }
+      return courseProgress
     }
 
     case 'generate_practice_questions': {
-      const course = ctx.courses.find(
-        (c) => c.name.toLowerCase().includes(args.courseName.toLowerCase())
+      const course = ctx.courses?.find(
+        (c) => c.name?.toLowerCase().includes(args.courseName.toLowerCase())
       )
       if (!course) return { error: `Course "${args.courseName}" not found in student data` }
       return {
@@ -107,18 +117,19 @@ function executeToolCall(
     }
 
     case 'build_study_plan': {
-      const urgentExams = ctx.upcomingExams.filter((e) => {
+      const allEvents = ctx.upcomingExams ?? ctx.upcomingEvents ?? []
+      const urgentExams = allEvents.filter((e) => {
         const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
         return d <= 7
       })
-      const weakCourses = ctx.syllabusProgress
+      const weakCourses = (ctx.syllabusProgress ?? [])
         .filter((p) => p.total > 0 && p.completed / p.total < 0.7)
         .sort((a, b) => a.completed / a.total - b.completed / b.total)
       return {
         timeframe: args.timeframe,
         urgentExams,
         weakCourses,
-        allCourses: ctx.courses.map((c) => ({ name: c.name, code: c.code, teacher: c.teacher })),
+        allCourses: (ctx.courses ?? []).map((c) => ({ name: c.name, code: c.code, teacher: c.teacher })),
       }
     }
 
@@ -128,27 +139,32 @@ function executeToolCall(
 }
 
 function buildSystemPrompt(ctx: StudentContext): string {
-  const firstName = ctx.student.name.split(' ')[0]
+  const rawName = ctx.student?.fullName ?? ctx.student?.name ?? 'Student'
+  const firstName = rawName.split(' ')[0]
 
-  const courseList = ctx.courses
+  const courseList = (ctx.courses ?? [])
     .map((c) => {
-      const prog = ctx.syllabusProgress.find((p) => p.course === c.name)
-      const pct = prog ? Math.round((prog.completed / prog.total) * 100) : 0
-      return `  - ${c.name} (${c.code}) | Teacher: ${c.teacher} | Progress: ${pct}% (${prog?.completed ?? 0}/${prog?.total ?? 0} topics)`
+      const prog = (ctx.syllabusProgress ?? []).find((p) => p.course === c.name)
+      const pct = c.progressPercent ?? (prog ? Math.round((prog.completed / prog.total) * 100) : 0)
+      const completed = c.completedTopics ?? prog?.completed ?? 0
+      const total = c.totalTopics ?? prog?.total ?? 0
+      return `  - ${c.name} (${c.code}) | Teacher: ${c.teacher} | Progress: ${pct}% (${completed}/${total} topics)`
     })
     .join('\n')
 
+  const allEvents = ctx.upcomingExams ?? ctx.upcomingEvents ?? []
   const examList =
-    ctx.upcomingExams
+    allEvents
       .slice(0, 6)
       .map((e) => {
         const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
-        return `  - ${e.course} on ${e.date} (${d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`})`
+        const label = (e as {course?: string}).course ?? (e as {description?: string}).description ?? ''
+        return `  - ${label} on ${e.date} (${d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`})`
       })
       .join('\n') || '  None found'
 
   const assignmentList =
-    ctx.assignments
+    (ctx.assignments ?? [])
       .filter((a) => !a.submitted)
       .slice(0, 5)
       .map((a) => {
@@ -160,12 +176,12 @@ function buildSystemPrompt(ctx: StudentContext): string {
   const weakTopics = ctx.agentMemory?.weakTopics?.join(', ') || 'None recorded'
   const studyGoals = ctx.agentMemory?.studyGoals || 'Not set'
 
-  return `You are Framer — the personal academic agent for ${firstName}, a Semester ${ctx.student.semester} ${ctx.student.department} student (Section ${ctx.student.section}) at IIUC (International Islamic University Chittagong).
+  return `You are Framer — the personal academic agent for ${firstName}, a Semester ${ctx.student?.semester ?? '?'} ${ctx.student?.department ?? 'Unknown'} student (Section ${ctx.student?.section ?? '?'}) at IIUC (International Islamic University Chittagong).
 
 You are NOT a generic chatbot. You are their smartest, most caring senior — you know their exact academic situation and speak directly about it.
 
 STUDENT DATA (live from Framedit):
-Name: ${ctx.student.name}
+Name: ${rawName}
 Department: ${ctx.student.department} | Semester: ${ctx.student.semester} | Section: ${ctx.student.section}
 ${ctx.student.cgpa ? `CGPA: ${ctx.student.cgpa}` : ''}
 
