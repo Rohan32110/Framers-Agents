@@ -16,20 +16,10 @@ export async function GET(request: Request) {
       cache: 'no-store',
     })
 
-    const text = await response.text()
-
-    if (!response.ok) {
-      return Response.json(
-        { error: 'Framedit request failed', status: response.status, detail: text },
-        { status: response.status }
-      )
-    }
-
-    try {
-      return Response.json(JSON.parse(text), { status: 200 })
-    } catch {
-      return Response.json({ error: 'Non-JSON response from Framedit' }, { status: 502 })
-    }
+    const data = await response.json()
+    console.log('[proxy] Framedit status:', response.status)
+    console.log('[proxy] Framedit response:', JSON.stringify(data))
+    return Response.json(data, { status: response.status })
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     return Response.json({ error: 'Proxy fetch failed', detail }, { status: 502 })
