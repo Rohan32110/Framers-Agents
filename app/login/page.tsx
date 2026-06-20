@@ -29,30 +29,32 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white px-6">
-      <div className="w-full max-w-sm flex flex-col gap-7">
+    <div className="flex min-h-screen items-center justify-center bg-[#0A0A0F] px-6">
+      <div className="w-full max-w-sm flex flex-col gap-8">
         {/* Logo */}
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#6C63FF] flex items-center justify-center shrink-0">
-            <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+          <div className="w-10 h-10 rounded-xl bg-[#6C63FF] flex items-center justify-center shrink-0">
+            <svg width="16" height="16" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path d="M7 1L1 4.5L7 8L13 4.5L7 1Z" fill="white"/>
+              <path d="M1 9.5L7 13L13 9.5" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+              <path d="M1 7L7 10.5L13 7" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
             </svg>
           </div>
           <div>
-            <p className="text-[15px] font-semibold text-[#0A0A0F] leading-tight">Framer Agent</p>
-            <p className="text-[12px] text-[#6B6B7A] leading-tight">by Framedit</p>
+            <p className="text-[15px] font-semibold text-white leading-tight">Framer Agent</p>
+            <p className="text-[12px] text-[#8B8BA0] leading-tight">by Framedit</p>
           </div>
         </div>
 
         <div>
-          <h2 className="text-xl font-semibold text-[#0A0A0F] mb-1">Welcome back</h2>
-          <p className="text-sm text-[#6B6B7A]">Sign in with your Framedit account</p>
+          <h2 className="text-2xl font-bold text-white mb-1">Welcome back</h2>
+          <p className="text-sm text-[#8B8BA0]">Sign in with your Framedit account</p>
         </div>
 
         {/* Form */}
         <form onSubmit={handleLogin} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="email" className="text-sm font-medium text-[#0A0A0F]">
+            <label htmlFor="email" className="text-sm font-medium text-[#D0D0E0]">
               Email
             </label>
             <input
@@ -63,12 +65,12 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@iiuc.ac.bd"
-              className="w-full border border-[#E8E8EC] rounded-lg px-3 py-2.5 text-sm text-[#0A0A0F] placeholder:text-[#A0A0B0] focus:outline-none focus:ring-2 focus:ring-[#6C63FF] focus:border-transparent transition-colors"
+              className="w-full bg-[#1A1A2E] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-[#8B8BA0] focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/50 focus:border-[#6C63FF]/50 transition-colors"
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="password" className="text-sm font-medium text-[#0A0A0F]">
+            <label htmlFor="password" className="text-sm font-medium text-[#D0D0E0]">
               Password
             </label>
             <input
@@ -79,12 +81,12 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full border border-[#E8E8EC] rounded-lg px-3 py-2.5 text-sm text-[#0A0A0F] placeholder:text-[#A0A0B0] focus:outline-none focus:ring-2 focus:ring-[#6C63FF] focus:border-transparent transition-colors"
+              className="w-full bg-[#1A1A2E] border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-[#8B8BA0] focus:outline-none focus:ring-2 focus:ring-[#6C63FF]/50 focus:border-[#6C63FF]/50 transition-colors"
             />
           </div>
 
           {error && (
-            <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2.5">
+            <p className="text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3">
               {error}
             </p>
           )}
@@ -92,15 +94,15 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[#6C63FF] hover:bg-[#5A52E0] disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium text-sm rounded-lg py-2.5 transition-colors"
+            className="w-full bg-[#6C63FF] hover:bg-[#5A52E0] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-xl py-3 transition-colors"
           >
             {loading ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
 
-        <p className="text-center text-sm text-[#6B6B7A]">
+        <p className="text-center text-sm text-[#8B8BA0]">
           No account?{' '}
-          <Link href="/signup" className="text-[#6C63FF] hover:text-[#5A52E0] font-medium transition-colors">
+          <Link href="/signup" className="text-[#9F99FF] hover:text-white font-medium transition-colors">
             Sign up
           </Link>
         </p>

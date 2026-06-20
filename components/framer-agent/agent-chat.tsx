@@ -1,25 +1,76 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { MessageBubble, type Message } from './message-bubble'
-import { TypingIndicator } from './typing-indicator'
-import { QuickActions } from './quick-actions'
-import { MorningCard } from './morning-card'
 import { ArrowUp, Sparkles } from 'lucide-react'
+import ReactMarkdown from 'react-markdown'
 import type { StudentContext } from '@/lib/framedit-api'
+
+export interface Message {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  timestamp: Date
+}
 
 interface AgentChatProps {
   initialContext: StudentContext | null
+  loading?: boolean
 }
 
-export function AgentChat({ initialContext }: AgentChatProps) {
+const QUICK_ACTIONS = [
+  { label: "Today's plan", prompt: "Give me a study plan for today based on my courses and upcoming exams." },
+  { label: 'Upcoming exams', prompt: "What exams do I have coming up and what topics should I focus on?" },
+  { label: 'Quiz me', prompt: "Quiz me on the weakest topics in my syllabus. Ask 3 questions one at a time." },
+  { label: 'My progress', prompt: "How am I doing across all my courses? Give me an honest assessment." },
+  { label: 'Explain a topic', prompt: "Which topic in my syllabus do I most need explained right now?" },
+  { label: "I'm falling behind", prompt: "I'm falling behind. Help me make a realistic catch-up plan." },
+]
+
+function TypingIndicator() {
+  return (
+    <div className="flex items-center gap-3 px-1 py-2">
+      <div className="w-7 h-7 rounded-full bg-[#6C63FF]/20 flex items-center justify-center shrink-0">
+        <Sparkles size={13} className="text-[#9F99FF]" />
+      </div>
+      <div className="flex gap-1 items-center">
+        {[0, 1, 2].map((i) => (
+          <span
+            key={i}
+            className="w-1.5 h-1.5 rounded-full bg-[#8B8BA0] animate-bounce"
+            style={{ animationDelay: `${i * 120}ms` }}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function AgentChat({ initialContext, loading = false }: AgentChatProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const [morningCardDismissed, setMorningCardDismissed] = useState(false)
-
+  const [welcomed, setWelcomed] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  // Set welcome message once context loads
+  useEffect(() => {
+    if (initialContext && !welcomed) {
+      const firstName =
+        initialContext.student?.fullName?.split(' ')[0] ??
+        initialContext.student?.name?.split(' ')[0] ??
+        'there'
+      setMessages([
+        {
+          id: 'welcome',
+          role: 'assistant',
+          content: `Hey ${firstName}! What do you want to work on today? I know your courses, upcoming exams, and syllabus progress — just ask.`,
+          timestamp: new Date(),
+        },
+      ])
+      setWelcomed(true)
+    }
+  }, [initialContext, welcomed])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -39,6 +90,9 @@ export function AgentChat({ initialContext }: AgentChatProps) {
 
       setMessages((prev) => [...prev, userMsg])
       setInput('')
+      if (textareaRef.current) {
+        textareaRef.current.style.height = 'auto'
+      }
       setIsLoading(true)
 
       try {
@@ -48,7 +102,7 @@ export function AgentChat({ initialContext }: AgentChatProps) {
           body: JSON.stringify({
             message: trimmed,
             studentContext: initialContext,
-            conversationHistory: messages.slice(-8).map((m) => ({
+            conversationHistory: messages.slice(-10).map((m) => ({
               role: m.role,
               content: m.content,
             })),
@@ -66,17 +120,18 @@ export function AgentChat({ initialContext }: AgentChatProps) {
           {
             id: crypto.randomUUID(),
             role: 'assistant',
-            content: data.response,
+            content: data.response ?? data.reply ?? data.content ?? 'No response.',
             timestamp: new Date(),
           },
         ])
-      } catch (err: any) {
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : 'Unknown error'
         setMessages((prev) => [
           ...prev,
           {
             id: crypto.randomUUID(),
             role: 'assistant',
-            content: `Error: ${err.message}. Make sure your GROQ_API_KEY is set and the Supabase migration has been run.`,
+            content: `Something went wrong: ${msg}`,
             timestamp: new Date(),
           },
         ])
@@ -84,7 +139,7 @@ export function AgentChat({ initialContext }: AgentChatProps) {
         setIsLoading(false)
       }
     },
-    [messages, isLoading]
+    [messages, isLoading, initialContext]
   )
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -94,45 +149,50 @@ export function AgentChat({ initialContext }: AgentChatProps) {
     }
   }
 
-  const urgentExams = (initialContext?.upcomingExams ?? []).filter((e) => {
-    const days = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
-    return days <= 3
-  })
-  const lowProgressCourses = (initialContext?.syllabusProgress ?? []).filter(
-    (c) => c.total > 0 && c.completed / c.total < 0.3
-  )
-  const firstName = initialContext?.student.name.split(' ')[0] ?? 'there'
+  if (loading) {
+    return (
+      <div className="flex flex-col h-full items-center justify-center gap-3">
+        <div className="w-8 h-8 rounded-full bg-[#6C63FF]/20 flex items-center justify-center">
+          <Sparkles size={15} className="text-[#9F99FF] animate-pulse" />
+        </div>
+        <p className="text-[#8B8BA0] text-sm">Loading your data...</p>
+      </div>
+    )
+  }
 
   return (
-    <div className="flex flex-col h-full bg-white">
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-4">
-        {!morningCardDismissed && (
-          <MorningCard
-            firstName={firstName}
-            urgentExams={urgentExams}
-            lowProgressCourses={lowProgressCourses}
-            onDismiss={() => {
-              setMorningCardDismissed(true)
-              sendMessage("Hey! Give me my daily briefing — what do I need to focus on today?")
-            }}
-          />
-        )}
-
-        {messages.length === 0 && morningCardDismissed && (
-          <div className="flex flex-col items-center justify-center h-full py-16 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-[#EEF0FF] flex items-center justify-center mb-4">
-              <Sparkles className="w-6 h-6 text-[#6C63FF]" />
-            </div>
-            <p className="text-[15px] font-medium text-[#0A0A0F] mb-1">Ask Framer anything</p>
-            <p className="text-[13px] text-[#6B6B7A] max-w-xs leading-relaxed">
-              I know your courses, your progress, and your upcoming exams. Try one of the buttons below.
-            </p>
-          </div>
-        )}
-
+    <div className="flex flex-col h-full bg-[#0A0A0F]" style={{ height: 'calc(100vh - 0px)' }}>
+      {/* Messages scroll area */}
+      <div className="flex-1 overflow-y-auto px-4 py-5 flex flex-col gap-4">
         {messages.map((msg) => (
-          <MessageBubble key={msg.id} message={msg} />
+          <div
+            key={msg.id}
+            className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+          >
+            {msg.role === 'assistant' && (
+              <div className="shrink-0 w-7 h-7 rounded-full bg-[#6C63FF]/20 flex items-center justify-center mt-0.5">
+                <Sparkles size={13} className="text-[#9F99FF]" />
+              </div>
+            )}
+            <div
+              className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                msg.role === 'user'
+                  ? 'bg-[#6C63FF] text-white rounded-br-sm'
+                  : 'bg-[#1A1A2E] text-[#E0E0F0] rounded-bl-sm'
+              }`}
+            >
+              {msg.role === 'assistant' ? (
+                <div className="prose-sm prose-invert max-w-none">
+                  <ReactMarkdown>{msg.content}</ReactMarkdown>
+                </div>
+              ) : (
+                <p>{msg.content}</p>
+              )}
+              <p className={`text-[10px] mt-1.5 ${msg.role === 'user' ? 'text-white/50' : 'text-[#8B8BA0]'}`}>
+                {msg.timestamp.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+              </p>
+            </div>
+          </div>
         ))}
 
         {isLoading && <TypingIndicator />}
@@ -140,15 +200,26 @@ export function AgentChat({ initialContext }: AgentChatProps) {
       </div>
 
       {/* Quick actions */}
-      <div className="px-4 py-2 border-t border-[#E8E8EC] shrink-0">
-        <QuickActions onSelect={sendMessage} disabled={isLoading} />
+      <div className="px-4 py-2 shrink-0">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+          {QUICK_ACTIONS.map((action) => (
+            <button
+              key={action.label}
+              onClick={() => sendMessage(action.prompt)}
+              disabled={isLoading}
+              className="shrink-0 text-xs text-[#8B8BA0] border border-white/10 rounded-full px-3 py-1.5 hover:border-[#6C63FF]/50 hover:text-white transition-colors disabled:opacity-40 whitespace-nowrap"
+            >
+              {action.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Input */}
-      <div className="px-4 pb-4 pt-2 shrink-0">
-        <div className="flex items-end gap-2 bg-[#F7F7F8] rounded-2xl border border-[#E8E8EC] px-4 py-3 focus-within:border-[#6C63FF] focus-within:ring-1 focus-within:ring-[#6C63FF]/20 transition-all">
+      <div className="px-4 pb-6 pt-2 shrink-0">
+        <div className="flex items-end gap-3 bg-[#1A1A2E] rounded-2xl border border-white/8 px-4 py-3 focus-within:border-[#6C63FF]/50 transition-colors">
           <textarea
-            ref={inputRef}
+            ref={textareaRef}
             value={input}
             onChange={(e) => {
               setInput(e.target.value)
@@ -159,7 +230,7 @@ export function AgentChat({ initialContext }: AgentChatProps) {
             placeholder="Ask Framer anything..."
             rows={1}
             disabled={isLoading}
-            className="flex-1 bg-transparent text-[14px] text-[#0A0A0F] placeholder:text-[#9999AA] resize-none outline-none max-h-32 disabled:opacity-50 leading-relaxed"
+            className="flex-1 bg-transparent text-sm text-white placeholder:text-[#8B8BA0] resize-none outline-none max-h-32 disabled:opacity-50 leading-relaxed"
           />
           <button
             onClick={() => sendMessage(input)}
@@ -170,7 +241,7 @@ export function AgentChat({ initialContext }: AgentChatProps) {
             <ArrowUp className="w-4 h-4 text-white" />
           </button>
         </div>
-        <p className="text-[11px] text-[#9999AA] text-center mt-2">
+        <p className="text-[11px] text-[#8B8BA0]/60 text-center mt-2">
           Framer knows your IIUC syllabus and schedule
         </p>
       </div>

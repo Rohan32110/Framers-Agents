@@ -1,36 +1,46 @@
+export interface CourseProgress {
+  id: string
+  code: string
+  name: string
+  teacher: string
+  credits: number
+  progressPercent: number
+  completedTopics: number
+  totalTopics: number
+  topics: Array<{ id: string; title: string; completed: boolean }>
+}
+
+export interface UpcomingEvent {
+  id: string
+  date: string
+  eventType: 'exam' | 'ct' | 'assignment' | 'holiday'
+  description: string
+  daysUntil: number
+}
+
 export interface StudentContext {
   student: {
     id: string
     name: string
+    fullName: string
     email: string
     department: string
     semester: number
     section: string
     cgpa?: number
   }
-  courses: Array<{
-    id: string
-    code: string
+  semester: {
     name: string
-    teacher: string
-    credits: number
-  }>
-  upcomingExams: Array<{
-    course: string
-    date: string
-    topics: string[]
-  }>
-  assignments: Array<{
-    course: string
-    title: string
-    dueDate: string
-    submitted: boolean
-  }>
-  syllabusProgress: Array<{
-    course: string
-    completed: number
-    total: number
-  }>
+    startDate: string
+    endDate: string
+    daysRemaining: number
+  }
+  courses: CourseProgress[]
+  upcomingEvents: UpcomingEvent[]
+  // Legacy fields kept for backwards compatibility
+  upcomingExams: Array<{ course: string; date: string; topics: string[] }>
+  assignments: Array<{ course: string; title: string; dueDate: string; submitted: boolean }>
+  syllabusProgress: Array<{ course: string; completed: number; total: number }>
   agentMemory?: {
     weakTopics?: string[]
     studyGoals?: string
