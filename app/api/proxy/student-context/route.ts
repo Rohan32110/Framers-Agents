@@ -16,8 +16,8 @@ export async function GET(request: NextRequest) {
       headers: {
         Authorization: authHeader,
         'Content-Type': 'application/json',
-        ...(process.env.NEXT_PUBLIC_AGENT_API_SECRET
-          ? { 'x-agent-secret': process.env.NEXT_PUBLIC_AGENT_API_SECRET }
+        ...(process.env.AGENT_API_SECRET
+          ? { 'x-agent-secret': process.env.AGENT_API_SECRET }
           : {}),
       },
       // Follow redirects server-side — fine for server → server
