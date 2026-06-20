@@ -10,5 +10,17 @@ export function createFrameditClient() {
     )
   }
 
+  if (!url.startsWith('https://')) {
+    throw new Error(
+      `NEXT_PUBLIC_FRAMEDIT_SUPABASE_URL is malformed: "${url}". It must start with https://`
+    )
+  }
+
+  if (!key.startsWith('eyJ')) {
+    throw new Error(
+      `NEXT_PUBLIC_FRAMEDIT_SUPABASE_ANON_KEY looks wrong: does not start with eyJ. Make sure you are using the anon/public key, not a publishable key.`
+    )
+  }
+
   return createBrowserClient(url, key)
 }
