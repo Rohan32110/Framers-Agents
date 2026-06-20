@@ -53,6 +53,7 @@ export async function fetchStudentContext(
   accessToken: string
 ): Promise<StudentContext | null> {
   try {
+    console.log('[v0] Token being sent:', accessToken.substring(0, 20) + '...')
     // Call our server-side proxy to avoid CORS — framedit.tech redirects preflight requests
     const res = await fetch('/api/proxy/student-context', {
       headers: {
@@ -61,14 +62,19 @@ export async function fetchStudentContext(
       cache: 'no-store',
     })
 
+    console.log('[v0] Proxy response status:', res.status)
+    const responseText = await res.clone().text()
+    console.log('[v0] Proxy response body:', responseText)
+
     if (!res.ok) return null
 
-    const data = await res.json()
+    const data = JSON.parse(responseText)
     if (data?.student && !data.student.fullName && data.student.name) {
       data.student.fullName = data.student.name
     }
     return data as StudentContext
-  } catch {
+  } catch (err) {
+    console.log('[v0] fetchStudentContext error:', err)
     return null
   }
 }

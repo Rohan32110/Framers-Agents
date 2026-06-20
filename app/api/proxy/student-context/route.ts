@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from 'next/server'
  */
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization')
+  console.log('[v0] Proxy received auth header:', !!authHeader)
   if (!authHeader) {
     return NextResponse.json({ error: 'Missing authorization header' }, { status: 401 })
   }
@@ -25,7 +26,10 @@ export async function GET(request: NextRequest) {
       cache: 'no-store',
     })
 
+    console.log('[v0] Framedit response status:', upstream.status)
     const text = await upstream.text()
+    const body = await upstream.clone().text()
+    console.log('[v0] Framedit response body:', body.substring(0, 200))
 
     if (!upstream.ok) {
       return NextResponse.json(
