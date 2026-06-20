@@ -42,8 +42,6 @@ export function useStudentData(): UseStudentDataReturn {
           return
         }
 
-        console.log('[v0] Session exists:', session.user.email)
-        console.log('[v0] Calling fetchStudentContext...')
         setAccessToken(session.access_token)
         const data = await fetchStudentContext(session.access_token)
 
