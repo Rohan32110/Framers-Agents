@@ -1,9 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { createBrowserClient } from '@supabase/auth-helpers-nextjs'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import { createFrameditClient } from '@/lib/framedit-client'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -12,10 +12,7 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-  )
+  const supabase = createFrameditClient()
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault()
@@ -32,23 +29,30 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0A0A0F] px-6">
-      <div className="w-full max-w-sm flex flex-col gap-8">
+    <div className="flex min-h-screen items-center justify-center bg-white px-6">
+      <div className="w-full max-w-sm flex flex-col gap-7">
         {/* Logo */}
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-[#6C63FF] flex items-center justify-center text-white font-bold text-xl shadow-xl shadow-[#6C63FF]/30">
-            F
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-[#6C63FF] flex items-center justify-center shrink-0">
+            <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+            </svg>
           </div>
-          <div className="text-center">
-            <h1 className="text-white text-xl font-semibold tracking-tight">Framer Agent</h1>
-            <p className="text-[#A0A0B0] text-sm mt-1">Sign in to your account</p>
+          <div>
+            <p className="text-[15px] font-semibold text-[#0A0A0F] leading-tight">Framer Agent</p>
+            <p className="text-[12px] text-[#6B6B7A] leading-tight">by Framedit</p>
           </div>
+        </div>
+
+        <div>
+          <h2 className="text-xl font-semibold text-[#0A0A0F] mb-1">Welcome back</h2>
+          <p className="text-sm text-[#6B6B7A]">Sign in with your Framedit account</p>
         </div>
 
         {/* Form */}
         <form onSubmit={handleLogin} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="email" className="text-[#D0D0E0] text-sm font-medium">
+            <label htmlFor="email" className="text-sm font-medium text-[#0A0A0F]">
               Email
             </label>
             <input
@@ -58,13 +62,13 @@ export default function LoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className="w-full bg-[#14141E] border border-white/10 rounded-xl px-4 py-3 text-white text-sm placeholder:text-[#505065] focus:outline-none focus:border-[#6C63FF] focus:ring-1 focus:ring-[#6C63FF] transition-colors"
+              placeholder="you@iiuc.ac.bd"
+              className="w-full border border-[#E8E8EC] rounded-lg px-3 py-2.5 text-sm text-[#0A0A0F] placeholder:text-[#A0A0B0] focus:outline-none focus:ring-2 focus:ring-[#6C63FF] focus:border-transparent transition-colors"
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="password" className="text-[#D0D0E0] text-sm font-medium">
+            <label htmlFor="password" className="text-sm font-medium text-[#0A0A0F]">
               Password
             </label>
             <input
@@ -75,12 +79,12 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full bg-[#14141E] border border-white/10 rounded-xl px-4 py-3 text-white text-sm placeholder:text-[#505065] focus:outline-none focus:border-[#6C63FF] focus:ring-1 focus:ring-[#6C63FF] transition-colors"
+              className="w-full border border-[#E8E8EC] rounded-lg px-3 py-2.5 text-sm text-[#0A0A0F] placeholder:text-[#A0A0B0] focus:outline-none focus:ring-2 focus:ring-[#6C63FF] focus:border-transparent transition-colors"
             />
           </div>
 
           {error && (
-            <p className="text-red-400 text-sm bg-red-400/10 border border-red-400/20 rounded-xl px-4 py-3">
+            <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2.5">
               {error}
             </p>
           )}
@@ -88,15 +92,15 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[#6C63FF] hover:bg-[#5A52E0] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm rounded-xl py-3 transition-colors shadow-lg shadow-[#6C63FF]/20"
+            className="w-full bg-[#6C63FF] hover:bg-[#5A52E0] disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium text-sm rounded-lg py-2.5 transition-colors"
           >
-            {loading ? 'Signing in…' : 'Sign in'}
+            {loading ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
 
-        <p className="text-center text-[#A0A0B0] text-sm">
-          Don&apos;t have an account?{' '}
-          <Link href="/signup" className="text-[#6C63FF] hover:text-[#8B84FF] transition-colors font-medium">
+        <p className="text-center text-sm text-[#6B6B7A]">
+          No account?{' '}
+          <Link href="/signup" className="text-[#6C63FF] hover:text-[#5A52E0] font-medium transition-colors">
             Sign up
           </Link>
         </p>

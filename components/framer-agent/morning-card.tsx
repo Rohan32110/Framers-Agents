@@ -2,12 +2,22 @@
 
 import { useState } from 'react'
 import { AlertCircle, Clock, BookOpen, ArrowRight } from 'lucide-react'
-import type { UpcomingEvent, CourseContext } from '@/lib/agent/context'
+interface UrgentExam {
+  course: string
+  date: string
+  topics: string[]
+}
+
+interface LowProgressCourse {
+  course: string
+  completed: number
+  total: number
+}
 
 interface MorningCardProps {
   firstName: string
-  urgentEvents: UpcomingEvent[]
-  lowProgressCourses: CourseContext[]
+  urgentExams: UrgentExam[]
+  lowProgressCourses: LowProgressCourse[]
   onDismiss: () => void
 }
 
@@ -32,38 +42,30 @@ const itemStyles = {
   },
 }
 
-export function MorningCard({ firstName, urgentEvents, lowProgressCourses, onDismiss }: MorningCardProps) {
+export function MorningCard({ firstName, urgentExams, lowProgressCourses, onDismiss }: MorningCardProps) {
   const [dismissed, setDismissed] = useState(false)
 
   if (dismissed) return null
 
-  const exams = urgentEvents.filter((e) => e.eventType === 'exam' || e.eventType === 'ct')
-  const assignments = urgentEvents.filter((e) => e.eventType === 'assignment')
-
   const items: Array<{ variant: 'red' | 'amber' | 'blue'; title: string; detail: string }> = []
 
-  if (exams.length > 0) {
-    const next = exams[0]
+  if (urgentExams.length > 0) {
+    const next = urgentExams[0]
+    const daysUntil = Math.ceil((new Date(next.date).getTime() - Date.now()) / 86400000)
     items.push({
       variant: 'red',
-      title: next.eventType === 'ct' ? 'Class test coming up' : 'Exam coming up',
-      detail: `${next.description} — ${next.daysUntil === 0 ? 'today' : next.daysUntil === 1 ? 'tomorrow' : `in ${next.daysUntil} days`}`,
-    })
-  }
-
-  if (assignments.length > 0) {
-    items.push({
-      variant: 'amber',
-      title: 'Assignment due soon',
-      detail: `${assignments[0].description} — ${assignments[0].daysUntil <= 1 ? 'tomorrow' : `in ${assignments[0].daysUntil} days`}`,
+      title: 'Exam coming up',
+      detail: `${next.course} — ${daysUntil <= 0 ? 'today' : daysUntil === 1 ? 'tomorrow' : `in ${daysUntil} days`}`,
     })
   }
 
   if (lowProgressCourses.length > 0) {
+    const c = lowProgressCourses[0]
+    const pct = c.total > 0 ? Math.round((c.completed / c.total) * 100) : 0
     items.push({
       variant: 'blue',
       title: 'Study suggestion',
-      detail: `${lowProgressCourses[0].name} needs attention — only ${lowProgressCourses[0].progressPercent}% done`,
+      detail: `${c.course} needs attention — only ${pct}% done`,
     })
   }
 

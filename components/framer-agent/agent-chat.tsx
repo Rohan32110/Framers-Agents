@@ -6,19 +6,17 @@ import { TypingIndicator } from './typing-indicator'
 import { QuickActions } from './quick-actions'
 import { MorningCard } from './morning-card'
 import { ArrowUp, Sparkles } from 'lucide-react'
-import type { StudentContext } from '@/lib/agent/context'
+import type { StudentContext } from '@/lib/framedit-api'
 
 interface AgentChatProps {
   initialContext: StudentContext | null
-  initialMessages: Message[]
-  showMorningCard: boolean
 }
 
-export function AgentChat({ initialContext, initialMessages, showMorningCard }: AgentChatProps) {
-  const [messages, setMessages] = useState<Message[]>(initialMessages)
+export function AgentChat({ initialContext }: AgentChatProps) {
+  const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const [morningCardDismissed, setMorningCardDismissed] = useState(!showMorningCard)
+  const [morningCardDismissed, setMorningCardDismissed] = useState(false)
 
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -49,6 +47,7 @@ export function AgentChat({ initialContext, initialMessages, showMorningCard }: 
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             message: trimmed,
+            studentContext: initialContext,
             conversationHistory: messages.slice(-8).map((m) => ({
               role: m.role,
               content: m.content,
@@ -95,9 +94,14 @@ export function AgentChat({ initialContext, initialMessages, showMorningCard }: 
     }
   }
 
-  const urgentEvents = (initialContext?.upcomingEvents ?? []).filter((e) => e.daysUntil <= 3)
-  const lowProgressCourses = (initialContext?.courses ?? []).filter((c) => c.progressPercent < 30)
-  const firstName = initialContext?.student.fullName.split(' ')[0] ?? 'there'
+  const urgentExams = (initialContext?.upcomingExams ?? []).filter((e) => {
+    const days = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
+    return days <= 3
+  })
+  const lowProgressCourses = (initialContext?.syllabusProgress ?? []).filter(
+    (c) => c.total > 0 && c.completed / c.total < 0.3
+  )
+  const firstName = initialContext?.student.name.split(' ')[0] ?? 'there'
 
   return (
     <div className="flex flex-col h-full bg-white">
@@ -106,7 +110,7 @@ export function AgentChat({ initialContext, initialMessages, showMorningCard }: 
         {!morningCardDismissed && (
           <MorningCard
             firstName={firstName}
-            urgentEvents={urgentEvents}
+            urgentExams={urgentExams}
             lowProgressCourses={lowProgressCourses}
             onDismiss={() => {
               setMorningCardDismissed(true)

@@ -1,0 +1,59 @@
+export interface StudentContext {
+  student: {
+    id: string
+    name: string
+    email: string
+    department: string
+    semester: number
+    section: string
+    cgpa?: number
+  }
+  courses: Array<{
+    id: string
+    code: string
+    name: string
+    teacher: string
+    credits: number
+  }>
+  upcomingExams: Array<{
+    course: string
+    date: string
+    topics: string[]
+  }>
+  assignments: Array<{
+    course: string
+    title: string
+    dueDate: string
+    submitted: boolean
+  }>
+  syllabusProgress: Array<{
+    course: string
+    completed: number
+    total: number
+  }>
+  agentMemory?: {
+    weakTopics?: string[]
+    studyGoals?: string
+    lastSeen?: string
+    notes?: string
+  }
+}
+
+export async function fetchStudentContext(
+  accessToken: string
+): Promise<StudentContext | null> {
+  try {
+    const res = await fetch('https://framedit.tech/api/agent/student-context', {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-agent-secret': process.env.NEXT_PUBLIC_AGENT_API_SECRET ?? '',
+      },
+      cache: 'no-store',
+    })
+
+    if (!res.ok) return null
+    return res.json()
+  } catch {
+    return null
+  }
+}
