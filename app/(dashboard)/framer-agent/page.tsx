@@ -1,5 +1,4 @@
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs'
-import { cookies } from 'next/headers'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import type { Metadata } from 'next'
 import { AgentChat } from '@/components/framer-agent/agent-chat'
@@ -13,6 +12,49 @@ export const metadata: Metadata = {
 
 export const dynamic = 'force-dynamic'
 
+function SetupScreen() {
+  return (
+    <div className="flex flex-col items-center justify-center min-h-screen bg-[#0A0A0F] text-white px-6 text-center gap-6">
+      <div className="w-16 h-16 rounded-2xl bg-[#6C63FF] flex items-center justify-center text-3xl font-bold shadow-xl shadow-[#6C63FF]/30">
+        F
+      </div>
+      <div className="flex flex-col gap-2 max-w-sm">
+        <h1 className="text-2xl font-semibold tracking-tight">Framer Agent</h1>
+        <p className="text-[#A0A0B0] text-sm leading-relaxed">
+          Connect your Supabase project to get started. Add{' '}
+          <code className="text-[#6C63FF] bg-[#6C63FF]/10 px-1.5 py-0.5 rounded text-xs">
+            NEXT_PUBLIC_SUPABASE_URL
+          </code>{' '}
+          and{' '}
+          <code className="text-[#6C63FF] bg-[#6C63FF]/10 px-1.5 py-0.5 rounded text-xs">
+            NEXT_PUBLIC_SUPABASE_ANON_KEY
+          </code>{' '}
+          in your project settings under Vars.
+        </p>
+      </div>
+      <div className="flex flex-col gap-2 w-full max-w-sm">
+        <div className="bg-[#14141E] border border-white/8 rounded-xl px-4 py-3 text-left">
+          <p className="text-[#A0A0B0] text-xs mb-1">Also required</p>
+          <ul className="text-[#D0D0E0] text-sm space-y-1">
+            <li>
+              <code className="text-[#6C63FF] text-xs">GROQ_API_KEY</code> — Groq API key
+            </li>
+            <li>
+              <code className="text-[#6C63FF] text-xs">SUPABASE_SERVICE_ROLE_KEY</code> — for cron
+            </li>
+            <li>
+              <code className="text-[#6C63FF] text-xs">NEXT_PUBLIC_VAPID_PUBLIC_KEY</code> — push notifications
+            </li>
+            <li>
+              <code className="text-[#6C63FF] text-xs">VAPID_PRIVATE_KEY</code> — push notifications
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function isFirstSessionToday(lastActive: string | null): boolean {
   if (!lastActive) return true
   const last = new Date(lastActive)
@@ -25,7 +67,12 @@ function isFirstSessionToday(lastActive: string | null): boolean {
 }
 
 export default async function FramerAgentPage() {
-  const supabase = createRouteHandlerClient({ cookies })
+  // Guard: show setup screen when Supabase env vars are not yet configured
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    return <SetupScreen />
+  }
+
+  const supabase = await createSupabaseServerClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()

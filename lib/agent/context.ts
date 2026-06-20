@@ -1,5 +1,4 @@
-import { createRouteHandlerClient } from '@supabase/auth-helpers-nextjs'
-import { cookies } from 'next/headers'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 export interface TopicItem {
   id: string
@@ -59,7 +58,7 @@ function daysBetween(a: Date, b: Date) {
 }
 
 export async function getStudentContext(userId: string): Promise<StudentContext | null> {
-  const supabase = createRouteHandlerClient({ cookies })
+  const supabase = await createSupabaseServerClient()
 
   // 1. Fetch profile
   const { data: profile, error: profileError } = await supabase
