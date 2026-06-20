@@ -61,7 +61,11 @@ export async function fetchStudentContext(
       cache: 'no-store',
     })
 
-    if (!res.ok) return null
+    if (!res.ok) {
+      const errorData = await res.json().catch(() => ({}))
+      console.error('Framedit error:', JSON.stringify(errorData))
+      throw new Error(JSON.stringify(errorData))
+    }
 
     const data = await res.json()
     if (data?.student && !data.student.fullName && data.student.name) {

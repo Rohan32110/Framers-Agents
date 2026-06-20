@@ -17,9 +17,16 @@ export async function GET(request: Request) {
     })
 
     const data = await response.json()
-    console.log('[proxy] Framedit status:', response.status)
-    console.log('[proxy] Framedit response:', JSON.stringify(data))
-    return Response.json(data, { status: response.status })
+    return Response.json(
+      {
+        ...data,
+        _debug: {
+          frameditStatus: response.status,
+          frameditUrl: response.url,
+        },
+      },
+      { status: response.status }
+    )
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     return Response.json({ error: 'Proxy fetch failed', detail }, { status: 502 })
