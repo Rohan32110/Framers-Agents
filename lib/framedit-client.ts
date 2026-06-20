@@ -16,9 +16,9 @@ export function createFrameditClient() {
     )
   }
 
-  if (!key.startsWith('eyJ')) {
+  if (!key.startsWith('eyJ') && !key.startsWith('sb_')) {
     throw new Error(
-      `NEXT_PUBLIC_FRAMEDIT_SUPABASE_ANON_KEY looks wrong: does not start with eyJ. Make sure you are using the anon/public key, not a publishable key.`
+      `NEXT_PUBLIC_FRAMEDIT_SUPABASE_ANON_KEY looks wrong. Must be a valid Supabase anon key (eyJ... or sb_...)`
     )
   }
 
