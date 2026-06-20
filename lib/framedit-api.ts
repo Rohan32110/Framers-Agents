@@ -53,17 +53,28 @@ export async function fetchStudentContext(
   accessToken: string
 ): Promise<StudentContext | null> {
   try {
-    const res = await fetch('https://framedit.tech/api/agent/student-context', {
+    // Call our server-side proxy to avoid CORS — framedit.tech redirects preflight requests
+    const res = await fetch('/api/proxy/student-context', {
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        'x-agent-secret': process.env.NEXT_PUBLIC_AGENT_API_SECRET ?? '',
       },
       cache: 'no-store',
     })
 
-    if (!res.ok) return null
-    return res.json()
-  } catch {
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}))
+      console.log('[v0] fetchStudentContext failed', res.status, err)
+      return null
+    }
+
+    const data = await res.json()
+    // Normalise: support both name and fullName
+    if (data?.student && !data.student.fullName && data.student.name) {
+      data.student.fullName = data.student.name
+    }
+    return data as StudentContext
+  } catch (err) {
+    console.log('[v0] fetchStudentContext error', err)
     return null
   }
 }
