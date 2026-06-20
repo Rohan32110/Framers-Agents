@@ -13,10 +13,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
 
   async function handleLogin(e: React.FormEvent) {
-    const supabase = createFrameditClient()
     e.preventDefault()
     setError(null)
     setLoading(true)
+    const supabase = createFrameditClient()
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     setLoading(false)
     if (error) {

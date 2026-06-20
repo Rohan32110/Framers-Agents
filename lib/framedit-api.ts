@@ -61,20 +61,14 @@ export async function fetchStudentContext(
       cache: 'no-store',
     })
 
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}))
-      console.log('[v0] fetchStudentContext failed', res.status, err)
-      return null
-    }
+    if (!res.ok) return null
 
     const data = await res.json()
-    // Normalise: support both name and fullName
     if (data?.student && !data.student.fullName && data.student.name) {
       data.student.fullName = data.student.name
     }
     return data as StudentContext
-  } catch (err) {
-    console.log('[v0] fetchStudentContext error', err)
+  } catch {
     return null
   }
 }
