@@ -12,9 +12,8 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  const supabase = createFrameditClient()
-
   async function handleLogin(e: React.FormEvent) {
+    const supabase = createFrameditClient()
     e.preventDefault()
     setError(null)
     setLoading(true)

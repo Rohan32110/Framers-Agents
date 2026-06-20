@@ -9,11 +9,15 @@ import ReactMarkdown from 'react-markdown'
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-function greeting(): string {
-  const h = new Date().getHours()
-  if (h < 12) return 'Good morning'
-  if (h < 17) return 'Good afternoon'
-  return 'Good evening'
+function useGreeting(): string {
+  const [text, setText] = useState('Hello')
+  useEffect(() => {
+    const h = new Date().getHours()
+    if (h < 12) setText('Good morning')
+    else if (h < 17) setText('Good afternoon')
+    else setText('Good evening')
+  }, [])
+  return text
 }
 
 // ── Snapshot card ─────────────────────────────────────────────────────────────
@@ -235,6 +239,7 @@ function DashboardSkeleton() {
 
 export default function FramerAgentHomePage() {
   const { ctx, loading, error, retry } = useStudentData()
+  const greet = useGreeting()
 
   const firstName =
     ctx?.student?.fullName?.split(' ')[0] ??
@@ -268,7 +273,7 @@ export default function FramerAgentHomePage() {
               <span className="text-[#8B8BA0] text-xs tracking-wide uppercase">Framer Agent</span>
             </div>
             <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
-              {greeting()}, {firstName}
+              {greet}, {firstName}
             </h1>
             <p className="text-[#8B8BA0] text-sm mt-1.5">
               {ctx.student.department}
