@@ -4,6 +4,7 @@ import type { Metadata } from 'next'
 import { AgentChat } from '@/components/framer-agent/agent-chat'
 import { getStudentContext } from '@/lib/agent/context'
 import type { Message } from '@/components/framer-agent/message-bubble'
+import { Sparkles } from 'lucide-react'
 
 export const metadata: Metadata = {
   title: 'Framer Agent — Framedit',
@@ -106,27 +107,25 @@ export default async function FramerAgentPage() {
   const showMorningCard = isFirstSessionToday(ctx?.agentMemory?.lastActive ?? null)
 
   return (
-    <div className="flex flex-col h-screen bg-[#0A0A0F]">
+    <div className="flex flex-col h-screen bg-white">
       {/* Header */}
-      <header className="flex items-center justify-between px-4 h-14 border-b border-white/5 bg-[#0A0A0F] flex-shrink-0">
+      <header className="flex items-center justify-between px-5 h-14 border-b border-[#E8E8EC] bg-white shrink-0">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-full bg-[#6C63FF] flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
-            F
+          <div className="w-9 h-9 rounded-xl bg-[#6C63FF] flex items-center justify-center shrink-0">
+            <Sparkles className="w-4 h-4 text-white" />
           </div>
           <div>
-            <h1 className="text-white font-semibold text-sm leading-none">Framer Agent</h1>
-            <p className="text-[#A0A0B0] text-xs mt-0.5">
-              {ctx ? `${ctx.student.department} · Semester ${ctx.student.semester}` : 'Your academic buddy'}
+            <h1 className="text-[15px] font-semibold text-[#0A0A0F] leading-tight">Framer</h1>
+            <p className="text-[12px] text-[#6B6B7A] leading-tight">
+              {ctx ? `${ctx.student.department} · Sem ${ctx.student.semester}` : 'Your academic buddy'}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          {ctx && (
-            <div className="flex items-center gap-1.5 bg-[#14141E] border border-white/8 rounded-full px-3 py-1.5">
-              <div className="w-1.5 h-1.5 rounded-full bg-green-400" aria-hidden="true" />
-              <span className="text-[#A0A0B0] text-xs">{ctx.student.section}</span>
-            </div>
-          )}
+        <div className="flex items-center gap-1.5">
+          <div className="w-2 h-2 rounded-full bg-[#10B981]" aria-hidden="true" />
+          <span className="text-[12px] text-[#6B6B7A]">
+            {ctx ? ctx.student.section : 'Active'}
+          </span>
         </div>
       </header>
 

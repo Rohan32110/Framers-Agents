@@ -1,26 +1,20 @@
-'use client'
+import { Sparkles } from 'lucide-react'
 
 export function TypingIndicator() {
   return (
-    <div className="flex items-end gap-2 mb-4">
-      {/* Avatar */}
-      <div className="flex-shrink-0 w-7 h-7 rounded-full bg-[#6C63FF] flex items-center justify-center text-white text-xs font-bold">
-        F
+    <div className="flex items-center gap-2.5 mb-3">
+      <div className="w-7 h-7 rounded-lg bg-[#EEF0FF] flex items-center justify-center shrink-0">
+        <Sparkles className="w-3.5 h-3.5 text-[#6C63FF]" />
       </div>
-      <div className="bg-[#14141E] border border-white/8 rounded-[18px_18px_18px_4px] px-4 py-3">
-        <div className="flex gap-1 items-center h-4">
-          <span
-            className="w-2 h-2 rounded-full bg-[#6C63FF] animate-bounce"
-            style={{ animationDelay: '0ms', animationDuration: '1s' }}
-          />
-          <span
-            className="w-2 h-2 rounded-full bg-[#6C63FF] animate-bounce"
-            style={{ animationDelay: '150ms', animationDuration: '1s' }}
-          />
-          <span
-            className="w-2 h-2 rounded-full bg-[#6C63FF] animate-bounce"
-            style={{ animationDelay: '300ms', animationDuration: '1s' }}
-          />
+      <div className="bg-[#F7F7F8] border border-[#E8E8EC] px-4 py-3 rounded-[4px_18px_18px_18px]">
+        <div className="flex items-center gap-1.5">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="w-1.5 h-1.5 rounded-full bg-[#9999AA] animate-bounce"
+              style={{ animationDelay: `${i * 150}ms`, animationDuration: '1s' }}
+            />
+          ))}
         </div>
       </div>
     </div>

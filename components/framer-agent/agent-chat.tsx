@@ -5,7 +5,7 @@ import { MessageBubble, type Message } from './message-bubble'
 import { TypingIndicator } from './typing-indicator'
 import { QuickActions } from './quick-actions'
 import { MorningCard } from './morning-card'
-import { PushPrompt } from './push-prompt'
+import { ArrowUp, Sparkles } from 'lucide-react'
 import type { StudentContext } from '@/lib/agent/context'
 
 interface AgentChatProps {
@@ -18,56 +18,14 @@ export function AgentChat({ initialContext, initialMessages, showMorningCard }: 
   const [messages, setMessages] = useState<Message[]>(initialMessages)
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const [showPushPrompt, setShowPushPrompt] = useState(false)
   const [morningCardDismissed, setMorningCardDismissed] = useState(!showMorningCard)
 
-  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const chatContainerRef = useRef<HTMLDivElement>(null)
-
-  const ctx = initialContext
-
-  // Check if push notifications are already subscribed
-  useEffect(() => {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
-    navigator.serviceWorker.ready.then((reg) => {
-      reg.pushManager.getSubscription().then((sub) => {
-        if (!sub) setShowPushPrompt(true)
-      })
-    })
-  }, [])
-
-  // Register service worker
-  useEffect(() => {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch((err) => {
-        console.error('[AgentChat] SW registration failed:', err)
-      })
-    }
-  }, [])
-
-  // Auto-scroll to bottom
-  const scrollToBottom = useCallback(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [])
 
   useEffect(() => {
-    scrollToBottom()
-  }, [messages, isLoading, scrollToBottom])
-
-  // Handle mobile keyboard using visualViewport
-  useEffect(() => {
-    if (!window.visualViewport) return
-    const handler = () => {
-      const container = chatContainerRef.current
-      if (!container) return
-      const offsetFromBottom = window.innerHeight - (window.visualViewport?.height ?? window.innerHeight)
-      container.style.paddingBottom = `${offsetFromBottom}px`
-      scrollToBottom()
-    }
-    window.visualViewport.addEventListener('resize', handler)
-    return () => window.visualViewport?.removeEventListener('resize', handler)
-  }, [scrollToBottom])
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, isLoading])
 
   const sendMessage = useCallback(
     async (text: string) => {
@@ -85,37 +43,41 @@ export function AgentChat({ initialContext, initialMessages, showMorningCard }: 
       setInput('')
       setIsLoading(true)
 
-      // Build history for API (exclude the message we just added)
-      const history = messages.map((m) => ({ role: m.role, content: m.content }))
-
       try {
         const res = await fetch('/api/agent/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: trimmed, conversationHistory: history }),
+          body: JSON.stringify({
+            message: trimmed,
+            conversationHistory: messages.slice(-8).map((m) => ({
+              role: m.role,
+              content: m.content,
+            })),
+          }),
         })
-
-        if (!res.ok) {
-          throw new Error(`API error ${res.status}`)
-        }
 
         const data = await res.json()
 
-        const assistantMsg: Message = {
-          id: crypto.randomUUID(),
-          role: 'assistant',
-          content: data.response ?? "I'm having trouble thinking right now. Try again in a moment.",
-          timestamp: new Date(),
+        if (!res.ok) {
+          throw new Error(data.detail || data.error || `API error ${res.status}`)
         }
-        setMessages((prev) => [...prev, assistantMsg])
-      } catch (err) {
-        console.error('[AgentChat] sendMessage error:', err)
+
         setMessages((prev) => [
           ...prev,
           {
             id: crypto.randomUUID(),
             role: 'assistant',
-            content: "I'm having trouble thinking right now. Try again in a moment.",
+            content: data.response,
+            timestamp: new Date(),
+          },
+        ])
+      } catch (err: any) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: crypto.randomUUID(),
+            role: 'assistant',
+            content: `Error: ${err.message}. Make sure your GROQ_API_KEY is set and the Supabase migration has been run.`,
             timestamp: new Date(),
           },
         ])
@@ -126,11 +88,6 @@ export function AgentChat({ initialContext, initialMessages, showMorningCard }: 
     [messages, isLoading]
   )
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    sendMessage(input)
-  }
-
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
@@ -138,97 +95,80 @@ export function AgentChat({ initialContext, initialMessages, showMorningCard }: 
     }
   }
 
-  const firstName = ctx?.student.fullName.split(' ')[0] ?? 'there'
-  const urgentEvents = (ctx?.upcomingEvents ?? []).filter((e) => e.daysUntil <= 3)
-  const lowProgressCourses = (ctx?.courses ?? []).filter((c) => c.progressPercent < 30)
+  const urgentEvents = (initialContext?.upcomingEvents ?? []).filter((e) => e.daysUntil <= 3)
+  const lowProgressCourses = (initialContext?.courses ?? []).filter((c) => c.progressPercent < 30)
+  const firstName = initialContext?.student.fullName.split(' ')[0] ?? 'there'
 
   return (
-    <div
-      ref={chatContainerRef}
-      className="flex flex-col h-full bg-[#0A0A0F] text-white"
-      style={{ minHeight: 0 }}
-    >
-      {/* Push notification prompt */}
-      {showPushPrompt && (
-        <PushPrompt onSubscribed={() => setShowPushPrompt(false)} />
-      )}
-
-      {/* Scrollable messages area */}
-      <div className="flex-1 overflow-y-auto px-2 pt-4 pb-2" aria-live="polite" aria-label="Chat messages">
-        {/* Morning briefing card */}
+    <div className="flex flex-col h-full bg-white">
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto px-4 py-4">
         {!morningCardDismissed && (
           <MorningCard
             firstName={firstName}
             urgentEvents={urgentEvents}
             lowProgressCourses={lowProgressCourses}
-            onDismiss={() => setMorningCardDismissed(true)}
+            onDismiss={() => {
+              setMorningCardDismissed(true)
+              sendMessage("Hey! Give me my daily briefing — what do I need to focus on today?")
+            }}
           />
         )}
 
-        {/* Empty state */}
         {messages.length === 0 && morningCardDismissed && (
-          <div className="flex flex-col items-center justify-center h-40 gap-3 text-center px-6">
-            <div className="w-12 h-12 rounded-full bg-[#6C63FF]/20 flex items-center justify-center">
-              <span className="text-2xl font-bold text-[#6C63FF]">F</span>
+          <div className="flex flex-col items-center justify-center h-full py-16 text-center">
+            <div className="w-14 h-14 rounded-2xl bg-[#EEF0FF] flex items-center justify-center mb-4">
+              <Sparkles className="w-6 h-6 text-[#6C63FF]" />
             </div>
-            <p className="text-[#A0A0B0] text-sm">
-              {"Ask me anything about your courses, exams, or study plan."}
+            <p className="text-[15px] font-medium text-[#0A0A0F] mb-1">Ask Framer anything</p>
+            <p className="text-[13px] text-[#6B6B7A] max-w-xs leading-relaxed">
+              I know your courses, your progress, and your upcoming exams. Try one of the buttons below.
             </p>
           </div>
         )}
 
-        {/* Messages */}
         {messages.map((msg) => (
           <MessageBubble key={msg.id} message={msg} />
         ))}
 
-        {/* Typing indicator */}
         {isLoading && <TypingIndicator />}
-
-        <div ref={messagesEndRef} />
+        <div ref={bottomRef} />
       </div>
 
       {/* Quick actions */}
-      <div className="border-t border-white/5 bg-[#0A0A0F]">
-        <QuickActions onAction={sendMessage} disabled={isLoading} />
+      <div className="px-4 py-2 border-t border-[#E8E8EC] shrink-0">
+        <QuickActions onSelect={sendMessage} disabled={isLoading} />
       </div>
 
-      {/* Input area */}
-      <div className="border-t border-white/5 bg-[#0A0A0F] px-4 py-3">
-        <form onSubmit={handleSubmit} className="flex items-end gap-2">
-          <div className="flex-1 relative">
-            <textarea
-              ref={inputRef}
-              value={input}
-              onChange={(e) => {
-                setInput(e.target.value)
-                // Auto-grow textarea
-                e.target.style.height = 'auto'
-                e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'
-              }}
-              onKeyDown={handleKeyDown}
-              placeholder="Type a message..."
-              rows={1}
-              disabled={isLoading}
-              className="w-full bg-[#14141E] border border-white/10 text-white placeholder-[#A0A0B0] rounded-2xl px-4 py-3 text-sm resize-none focus:outline-none focus:border-[#6C63FF]/60 transition-colors disabled:opacity-50 overflow-hidden leading-relaxed"
-              aria-label="Message input"
-              style={{ minHeight: '48px' }}
-            />
-          </div>
+      {/* Input */}
+      <div className="px-4 pb-4 pt-2 shrink-0">
+        <div className="flex items-end gap-2 bg-[#F7F7F8] rounded-2xl border border-[#E8E8EC] px-4 py-3 focus-within:border-[#6C63FF] focus-within:ring-1 focus-within:ring-[#6C63FF]/20 transition-all">
+          <textarea
+            ref={inputRef}
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value)
+              e.target.style.height = 'auto'
+              e.target.style.height = Math.min(e.target.scrollHeight, 128) + 'px'
+            }}
+            onKeyDown={handleKeyDown}
+            placeholder="Ask Framer anything..."
+            rows={1}
+            disabled={isLoading}
+            className="flex-1 bg-transparent text-[14px] text-[#0A0A0F] placeholder:text-[#9999AA] resize-none outline-none max-h-32 disabled:opacity-50 leading-relaxed"
+          />
           <button
-            type="submit"
-            disabled={isLoading || !input.trim()}
-            className="flex-shrink-0 w-11 h-11 rounded-2xl bg-[#6C63FF] hover:bg-[#5A52E0] flex items-center justify-center transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed active:scale-95 shadow-lg shadow-[#6C63FF]/20"
+            onClick={() => sendMessage(input)}
+            disabled={!input.trim() || isLoading}
+            className="w-8 h-8 rounded-xl bg-[#6C63FF] flex items-center justify-center shrink-0 disabled:opacity-30 hover:bg-[#5A52E8] transition-colors"
             aria-label="Send message"
           >
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-              <path
-                d="M15.5 9L2.5 3l3 6-3 6 13-6z"
-                fill="currentColor"
-              />
-            </svg>
+            <ArrowUp className="w-4 h-4 text-white" />
           </button>
-        </form>
+        </div>
+        <p className="text-[11px] text-[#9999AA] text-center mt-2">
+          Framer knows your IIUC syllabus and schedule
+        </p>
       </div>
     </div>
   )
