@@ -4,27 +4,79 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { ArrowUp, Sparkles } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import type { StudentContext } from '@/lib/framedit-api'
+import { StudyPlanBlock } from '@/components/framer-agent/study-plan-block'
+import { QuizCard } from '@/components/framer-agent/quiz-card'
+import { AssignmentChecklist } from '@/components/framer-agent/assignment-checklist'
+import { FeedbackButtons } from '@/components/framer-agent/feedback-buttons'
+import { TopicPicker } from '@/components/framer-agent/topic-picker'
+import type { StudyBlock } from '@/components/framer-agent/study-plan-block'
+import type { QuizQuestion } from '@/components/framer-agent/quiz-card'
+import type { ChecklistTask } from '@/components/framer-agent/assignment-checklist'
+
+// ── Types ─────────────────────────────────────────────────────────────────────
+
+type StructuredBlock =
+  | { type: 'study_plan'; blocks: StudyBlock[] }
+  | { type: 'quiz'; questions: QuizQuestion[] }
+  | { type: 'checklist'; title: string; due: string; tasks: ChecklistTask[] }
 
 export interface Message {
   id: string
   role: 'user' | 'assistant'
   content: string
   timestamp: Date
+  structured?: StructuredBlock
+  showFeedback?: boolean
 }
 
 interface AgentChatProps {
   initialContext: StudentContext | null
   loading?: boolean
+  initialPrompt?: string
 }
 
-const QUICK_ACTIONS = [
-  { label: "Today's plan", prompt: "Give me a study plan for today based on my courses and upcoming exams." },
-  { label: 'Upcoming exams', prompt: "What exams do I have coming up and what topics should I focus on?" },
-  { label: 'Quiz me', prompt: "Quiz me on the weakest topics in my syllabus. Ask 3 questions one at a time." },
-  { label: 'My progress', prompt: "How am I doing across all my courses? Give me an honest assessment." },
-  { label: 'Explain a topic', prompt: "Which topic in my syllabus do I most need explained right now?" },
-  { label: "I'm falling behind", prompt: "I'm falling behind. Help me make a realistic catch-up plan." },
+// ── Quick actions ─────────────────────────────────────────────────────────────
+
+type QuickAction = {
+  label: string
+  prompt?: string
+  flow?: 'quiz' | 'explain'
+}
+
+const QUICK_ACTIONS: QuickAction[] = [
+  { label: "Today's plan", prompt: "Give me a detailed study plan for today with specific time blocks, course names, and exact topics. Output as structured JSON." },
+  { label: 'Upcoming exams', prompt: "What exams do I have coming up and what topics should I focus on for each?" },
+  { label: 'Quiz me', flow: 'quiz' },
+  { label: 'My progress', prompt: "Give me an honest assessment of how I am doing across all courses. Be specific with numbers and percentages." },
+  { label: 'Explain a topic', flow: 'explain' },
+  { label: "I'm falling behind", prompt: "I'm falling behind. Analyse my data and build a realistic catch-up plan with specific daily targets." },
 ]
+
+// ── Parse structured blocks from AI response ──────────────────────────────────
+
+function parseStructured(content: string): StructuredBlock | undefined {
+  // Try fenced code block first
+  const fenced = content.match(/```json\s*([\s\S]*?)```/)
+  const raw = fenced?.[1] ?? content.match(/(\{[\s\S]*"type"[\s\S]*\})/)?.[1]
+  if (!raw) return undefined
+  try {
+    const parsed = JSON.parse(raw)
+    if (parsed.type === 'study_plan' && Array.isArray(parsed.blocks)) return parsed
+    if (parsed.type === 'quiz' && Array.isArray(parsed.questions)) return parsed
+    if (parsed.type === 'checklist' && Array.isArray(parsed.tasks)) return parsed
+  } catch { /* ignore */ }
+  return undefined
+}
+
+// Strip the JSON block from displayed markdown text
+function stripStructured(content: string): string {
+  return content
+    .replace(/```json[\s\S]*?```/g, '')
+    .replace(/\{[\s\S]*"type"[\s\S]*\}/g, '')
+    .trim()
+}
+
+// ── Typing indicator ──────────────────────────────────────────────────────────
 
 function TypingIndicator() {
   return (
@@ -45,41 +97,182 @@ function TypingIndicator() {
   )
 }
 
-export function AgentChat({ initialContext, loading = false }: AgentChatProps) {
+// ── Topic picker flow ─────────────────────────────────────────────────────────
+
+function TopicPickerFlow({
+  ctx,
+  onSelect,
+}: {
+  ctx: StudentContext
+  onSelect: (prompt: string) => void
+}) {
+  return (
+    <div className="px-1">
+      <p className="text-[#8B8BA0] text-xs mb-3">Pick a course and topic to explain:</p>
+      <TopicPicker
+        courses={ctx.courses ?? []}
+        onSelect={(course, topic) =>
+          onSelect(`Explain the topic "${topic}" from ${course}. Check my progress data first and explain at the right level.`)
+        }
+      />
+    </div>
+  )
+}
+
+// ── Quiz picker flow ──────────────────────────────────────────────────────────
+
+function QuizPickerFlow({
+  ctx,
+  onSelect,
+}: {
+  ctx: StudentContext
+  onSelect: (prompt: string) => void
+}) {
+  return (
+    <div className="px-1">
+      <p className="text-[#8B8BA0] text-xs mb-3">Pick a course to be quizzed on:</p>
+      <div className="flex flex-col gap-2">
+        {(ctx.courses ?? []).map((c) => (
+          <button
+            key={c.id}
+            onClick={() =>
+              onSelect(
+                `Quiz me on ${c.name} (${c.code}). Generate 5 questions from the incomplete topics. Output as structured JSON: {"type":"quiz","questions":[{"q":"...","a":"...","topic":"..."}]}`
+              )
+            }
+            className="flex items-center justify-between px-4 py-3 rounded-xl bg-[#1A1A2E] border border-white/8 hover:border-[#6C63FF]/40 hover:bg-[#6C63FF]/5 transition-colors text-left"
+          >
+            <div>
+              <p className="text-white text-sm font-medium">{c.name}</p>
+              <p className="text-[#8B8BA0] text-xs">{c.code}</p>
+            </div>
+            <span className="text-[#8B8BA0] text-xs">
+              {c.progressPercent ?? 0}% done
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// ── Rendered message ──────────────────────────────────────────────────────────
+
+function AssistantMessage({
+  message,
+  onFeedback,
+}: {
+  message: Message
+  onFeedback: (id: string, positive: boolean) => void
+}) {
+  const textContent = message.structured
+    ? stripStructured(message.content)
+    : message.content
+
+  return (
+    <div className="flex gap-3 justify-start">
+      <div className="shrink-0 w-7 h-7 rounded-full bg-[#6C63FF]/20 flex items-center justify-center mt-0.5">
+        <Sparkles size={13} className="text-[#9F99FF]" />
+      </div>
+      <div className="max-w-[85%] flex flex-col gap-2">
+        {textContent && (
+          <div className="bg-[#1A1A2E] text-[#E0E0F0] rounded-2xl rounded-bl-sm px-4 py-3 text-sm leading-relaxed">
+            <div className="prose-sm prose-invert max-w-none">
+              <ReactMarkdown
+                components={{
+                  p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
+                  strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
+                  ul: ({ children }) => <ul className="list-none space-y-1 my-2">{children}</ul>,
+                  li: ({ children }) => (
+                    <li className="flex items-start gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#6C63FF] mt-2 shrink-0" />
+                      <span>{children}</span>
+                    </li>
+                  ),
+                }}
+              >
+                {textContent}
+              </ReactMarkdown>
+            </div>
+            <p className="text-[10px] text-[#8B8BA0] mt-1.5">
+              {message.timestamp.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+            </p>
+          </div>
+        )}
+
+        {/* Render structured blocks */}
+        {message.structured?.type === 'study_plan' && (
+          <StudyPlanBlock
+            blocks={message.structured.blocks}
+            storageKey={`study-plan-msg-${message.id}`}
+          />
+        )}
+        {message.structured?.type === 'quiz' && (
+          <QuizCard questions={message.structured.questions} />
+        )}
+        {message.structured?.type === 'checklist' && (
+          <AssignmentChecklist
+            title={message.structured.title}
+            due={message.structured.due}
+            tasks={message.structured.tasks}
+          />
+        )}
+
+        {/* Feedback buttons on explanation messages */}
+        {message.showFeedback && (
+          <FeedbackButtons messageId={message.id} onFeedback={onFeedback} />
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Main component ────────────────────────────────────────────────────────────
+
+export function AgentChat({ initialContext, loading = false, initialPrompt }: AgentChatProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [welcomed, setWelcomed] = useState(false)
+  const [activeFlow, setActiveFlow] = useState<'quiz' | 'explain' | null>(null)
+  const [initialPromptSent, setInitialPromptSent] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  // Set welcome message once context loads
   useEffect(() => {
     if (initialContext && !welcomed) {
       const firstName =
         initialContext.student?.fullName?.split(' ')[0] ??
         initialContext.student?.name?.split(' ')[0] ??
         'there'
-      setMessages([
-        {
-          id: 'welcome',
-          role: 'assistant',
-          content: `Hey ${firstName}! What do you want to work on today? I know your courses, upcoming exams, and syllabus progress — just ask.`,
-          timestamp: new Date(),
-        },
-      ])
+      setMessages([{
+        id: 'welcome',
+        role: 'assistant',
+        content: `Hey ${firstName}! I know your courses, upcoming exams, and syllabus progress. What do you want to work on today?`,
+        timestamp: new Date(),
+      }])
       setWelcomed(true)
     }
   }, [initialContext, welcomed])
 
+  // Auto-send initialPrompt (e.g. from topic picker on progress page)
+  useEffect(() => {
+    if (initialPrompt && welcomed && !initialPromptSent && !isLoading) {
+      setInitialPromptSent(true)
+      sendMessage(initialPrompt)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPrompt, welcomed, initialPromptSent])
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, isLoading])
+  }, [messages, isLoading, activeFlow])
 
   const sendMessage = useCallback(
     async (text: string) => {
       const trimmed = text.trim()
       if (!trimmed || isLoading) return
+      setActiveFlow(null)
 
       const userMsg: Message = {
         id: crypto.randomUUID(),
@@ -90,9 +283,7 @@ export function AgentChat({ initialContext, loading = false }: AgentChatProps) {
 
       setMessages((prev) => [...prev, userMsg])
       setInput('')
-      if (textareaRef.current) {
-        textareaRef.current.style.height = 'auto'
-      }
+      if (textareaRef.current) textareaRef.current.style.height = 'auto'
       setIsLoading(true)
 
       try {
@@ -110,18 +301,26 @@ export function AgentChat({ initialContext, loading = false }: AgentChatProps) {
         })
 
         const data = await res.json()
+        if (!res.ok) throw new Error(data.detail || data.error || `API error ${res.status}`)
 
-        if (!res.ok) {
-          throw new Error(data.detail || data.error || `API error ${res.status}`)
-        }
+        const rawContent: string = data.response ?? data.reply ?? data.content ?? 'No response.'
+        const structured = parseStructured(rawContent)
+
+        // Show feedback buttons on explanation responses
+        const isExplanation =
+          trimmed.toLowerCase().includes('explain') ||
+          trimmed.toLowerCase().includes('what is') ||
+          trimmed.toLowerCase().includes('how does')
 
         setMessages((prev) => [
           ...prev,
           {
             id: crypto.randomUUID(),
             role: 'assistant',
-            content: data.response ?? data.reply ?? data.content ?? 'No response.',
+            content: rawContent,
             timestamp: new Date(),
+            structured,
+            showFeedback: isExplanation && !structured,
           },
         ])
       } catch (err: unknown) {
@@ -141,6 +340,24 @@ export function AgentChat({ initialContext, loading = false }: AgentChatProps) {
     },
     [messages, isLoading, initialContext]
   )
+
+  function handleFeedback(messageId: string, positive: boolean) {
+    if (!positive) {
+      // Append a follow-up message asking agent to try differently
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          role: 'user',
+          content: "That explanation didn't click for me. Can you try explaining it differently?",
+          timestamp: new Date(),
+        },
+      ])
+      sendMessage("That explanation didn't click for me. Can you try explaining it differently, maybe with an analogy or example?")
+    }
+    // Suppress unused var warning
+    void messageId
+  }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -164,36 +381,34 @@ export function AgentChat({ initialContext, loading = false }: AgentChatProps) {
     <div className="flex flex-col h-full bg-[#0A0A0F]" style={{ height: 'calc(100vh - 0px)' }}>
       {/* Messages scroll area */}
       <div className="flex-1 overflow-y-auto px-4 py-5 flex flex-col gap-4">
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-          >
-            {msg.role === 'assistant' && (
-              <div className="shrink-0 w-7 h-7 rounded-full bg-[#6C63FF]/20 flex items-center justify-center mt-0.5">
-                <Sparkles size={13} className="text-[#9F99FF]" />
-              </div>
-            )}
-            <div
-              className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                msg.role === 'user'
-                  ? 'bg-[#6C63FF] text-white rounded-br-sm'
-                  : 'bg-[#1A1A2E] text-[#E0E0F0] rounded-bl-sm'
-              }`}
-            >
-              {msg.role === 'assistant' ? (
-                <div className="prose-sm prose-invert max-w-none">
-                  <ReactMarkdown>{msg.content}</ReactMarkdown>
-                </div>
-              ) : (
+        {messages.map((msg) =>
+          msg.role === 'user' ? (
+            <div key={msg.id} className="flex gap-3 justify-end">
+              <div className="max-w-[80%] bg-[#6C63FF] text-white rounded-2xl rounded-br-sm px-4 py-3 text-sm leading-relaxed">
                 <p>{msg.content}</p>
-              )}
-              <p className={`text-[10px] mt-1.5 ${msg.role === 'user' ? 'text-white/50' : 'text-[#8B8BA0]'}`}>
-                {msg.timestamp.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
-              </p>
+                <p className="text-[10px] text-white/50 mt-1.5">
+                  {msg.timestamp.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                </p>
+              </div>
             </div>
-          </div>
-        ))}
+          ) : (
+            <AssistantMessage key={msg.id} message={msg} onFeedback={handleFeedback} />
+          )
+        )}
+
+        {/* Multi-step flows */}
+        {activeFlow === 'explain' && initialContext && (
+          <TopicPickerFlow
+            ctx={initialContext}
+            onSelect={(prompt) => { setActiveFlow(null); sendMessage(prompt) }}
+          />
+        )}
+        {activeFlow === 'quiz' && initialContext && (
+          <QuizPickerFlow
+            ctx={initialContext}
+            onSelect={(prompt) => { setActiveFlow(null); sendMessage(prompt) }}
+          />
+        )}
 
         {isLoading && <TypingIndicator />}
         <div ref={bottomRef} />
@@ -205,7 +420,13 @@ export function AgentChat({ initialContext, loading = false }: AgentChatProps) {
           {QUICK_ACTIONS.map((action) => (
             <button
               key={action.label}
-              onClick={() => sendMessage(action.prompt)}
+              onClick={() => {
+                if (action.flow) {
+                  setActiveFlow(action.flow)
+                } else if (action.prompt) {
+                  sendMessage(action.prompt)
+                }
+              }}
               disabled={isLoading}
               className="shrink-0 text-xs text-[#8B8BA0] border border-white/10 rounded-full px-3 py-1.5 hover:border-[#6C63FF]/50 hover:text-white transition-colors disabled:opacity-40 whitespace-nowrap"
             >

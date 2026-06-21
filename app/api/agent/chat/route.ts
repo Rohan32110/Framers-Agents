@@ -9,7 +9,7 @@ const tools: Groq.Chat.Completions.ChatCompletionTool[] = [
     type: 'function',
     function: {
       name: 'get_upcoming_exams',
-      description: 'List the upcoming exams and assignment deadlines from the student context',
+      description: 'List upcoming exams and CTs from student context',
       parameters: {
         type: 'object',
         properties: {
@@ -23,7 +23,7 @@ const tools: Groq.Chat.Completions.ChatCompletionTool[] = [
     type: 'function',
     function: {
       name: 'get_weak_topics',
-      description: 'Get courses and topics the student has not completed yet',
+      description: 'Get courses and topics the student has not completed yet, sorted by urgency',
       parameters: { type: 'object', properties: {}, required: [] },
     },
   },
@@ -47,7 +47,7 @@ const tools: Groq.Chat.Completions.ChatCompletionTool[] = [
     type: 'function',
     function: {
       name: 'build_study_plan',
-      description: 'Build a personalised study plan for today or this week',
+      description: 'Build a personalised study plan for today or this week with time blocks',
       parameters: {
         type: 'object',
         properties: {
@@ -59,24 +59,21 @@ const tools: Groq.Chat.Completions.ChatCompletionTool[] = [
   },
 ]
 
-function executeToolCall(
-  name: string,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  args: any,
-  ctx: StudentContext
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): any {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function executeToolCall(name: string, args: any, ctx: StudentContext): any {
   switch (name) {
     case 'get_upcoming_exams': {
       const days = args.days || 14
-      const exams = ctx.upcomingExams ?? ctx.upcomingEvents?.filter(e => e.eventType === 'exam' || e.eventType === 'ct') ?? []
+      const exams = ctx.upcomingExams ?? ctx.upcomingEvents?.filter(
+        (e) => e.eventType === 'exam' || e.eventType === 'ct'
+      ) ?? []
       return exams
         .filter((e) => {
           const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
           return d <= days
         })
         .map((e) => ({
-          course: (e as {course?: string}).course ?? (e as {description?: string}).description ?? '',
+          course: (e as { course?: string }).course ?? (e as { description?: string }).description ?? '',
           date: e.date,
           daysUntil: Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000),
         }))
@@ -84,15 +81,10 @@ function executeToolCall(
 
     case 'get_weak_topics': {
       const progress = ctx.syllabusProgress ?? []
-      const courseProgress = ctx.courses?.filter(c => c.totalTopics > 0 && c.progressPercent < 70).map(c => ({
-        course: c.name,
-        completed: c.completedTopics,
-        total: c.totalTopics,
-        percentDone: c.progressPercent,
-      })) ?? []
       if (progress.length > 0) {
         return progress
           .filter((p) => p.total > 0 && p.completed / p.total < 0.7)
+          .sort((a, b) => a.completed / a.total - b.completed / b.total)
           .map((p) => ({
             course: p.course,
             completed: p.completed,
@@ -100,36 +92,67 @@ function executeToolCall(
             percentDone: Math.round((p.completed / p.total) * 100),
           }))
       }
-      return courseProgress
+      return (ctx.courses ?? [])
+        .filter((c) => c.totalTopics > 0 && (c.progressPercent ?? 0) < 70)
+        .sort((a, b) => (a.progressPercent ?? 0) - (b.progressPercent ?? 0))
+        .map((c) => ({
+          course: c.name,
+          code: c.code,
+          completed: c.completedTopics,
+          total: c.totalTopics,
+          percentDone: c.progressPercent ?? 0,
+          incompleteTopics: (c.topics ?? []).filter((t) => !t.completed).map((t) => t.title),
+        }))
     }
 
     case 'generate_practice_questions': {
       const course = ctx.courses?.find(
         (c) => c.name?.toLowerCase().includes(args.courseName.toLowerCase())
       )
-      if (!course) return { error: `Course "${args.courseName}" not found in student data` }
+      if (!course) return { error: `Course "${args.courseName}" not found` }
+      const incompleteTopics = (course.topics ?? []).filter((t) => !t.completed).map((t) => t.title)
       return {
         course: course.name,
-        topic: args.topic || '(general)',
+        code: course.code,
+        topic: args.topic || incompleteTopics[0] || 'general',
         count: args.count || 5,
-        instruction: `Generate ${args.count || 5} exam-style practice questions about "${args.topic || 'the main topics'}" from ${course.name} (${course.code}). Tailor them for a ${ctx.student.department} student at IIUC semester ${ctx.student.semester}.`,
+        incompleteTopics,
+        instruction: `Generate ${args.count || 5} exam-style practice questions about "${args.topic || incompleteTopics[0] || 'the main topics'}" from ${course.name} (${course.code}). Each question needs a clear answer. Format as: {"type":"quiz","questions":[{"q":"...","a":"...","topic":"..."}]}`,
       }
     }
 
     case 'build_study_plan': {
       const allEvents = ctx.upcomingExams ?? ctx.upcomingEvents ?? []
-      const urgentExams = allEvents.filter((e) => {
-        const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
-        return d <= 7
-      })
-      const weakCourses = (ctx.syllabusProgress ?? [])
-        .filter((p) => p.total > 0 && p.completed / p.total < 0.7)
-        .sort((a, b) => a.completed / a.total - b.completed / b.total)
+      const urgentExams = allEvents
+        .filter((e) => {
+          const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
+          return d <= 7
+        })
+        .sort((a, b) => {
+          const da = Math.ceil((new Date(a.date).getTime() - Date.now()) / 86400000)
+          const db = Math.ceil((new Date(b.date).getTime() - Date.now()) / 86400000)
+          return da - db
+        })
+
+      const weakCourses = (ctx.courses ?? [])
+        .filter((c) => c.totalTopics > 0 && (c.progressPercent ?? 0) < 70)
+        .sort((a, b) => (a.progressPercent ?? 0) - (b.progressPercent ?? 0))
+        .map((c) => ({
+          name: c.name,
+          code: c.code,
+          pct: c.progressPercent ?? 0,
+          nextTopics: (c.topics ?? []).filter((t) => !t.completed).slice(0, 3).map((t) => t.title),
+        }))
+
       return {
         timeframe: args.timeframe,
         urgentExams,
         weakCourses,
-        allCourses: (ctx.courses ?? []).map((c) => ({ name: c.name, code: c.code, teacher: c.teacher })),
+        instruction: `Build a structured study plan. Output EXACTLY this JSON format:
+{"type":"study_plan","blocks":[
+  {"time":"9:00 AM - 10:30 AM","course":"Course Name","topic":"Specific Topic Title","reason":"Why this topic matters now"}
+]}
+Include 3-5 blocks. Pick topics from the weakCourses data above — use real topic names, not generic ones.`,
       }
     }
 
@@ -148,72 +171,102 @@ function buildSystemPrompt(ctx: StudentContext): string {
       const pct = c.progressPercent ?? (prog ? Math.round((prog.completed / prog.total) * 100) : 0)
       const completed = c.completedTopics ?? prog?.completed ?? 0
       const total = c.totalTopics ?? prog?.total ?? 0
-      return `  - ${c.name} (${c.code}) | Teacher: ${c.teacher} | Progress: ${pct}% (${completed}/${total} topics)`
+      const nextTopics = (c.topics ?? []).filter((t) => !t.completed).slice(0, 3).map((t) => t.title).join(', ')
+      return `  - ${c.name} (${c.code}) | Teacher: ${c.teacher} | Progress: ${pct}% (${completed}/${total} topics)${nextTopics ? ` | Next: ${nextTopics}` : ''}`
     })
     .join('\n')
 
   const allEvents = ctx.upcomingExams ?? ctx.upcomingEvents ?? []
   const examList =
     allEvents
+      .sort((a, b) => {
+        const da = Math.ceil((new Date(a.date).getTime() - Date.now()) / 86400000)
+        const db = Math.ceil((new Date(b.date).getTime() - Date.now()) / 86400000)
+        return da - db
+      })
       .slice(0, 6)
       .map((e) => {
         const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
-        const label = (e as {course?: string}).course ?? (e as {description?: string}).description ?? ''
-        return `  - ${label} on ${e.date} (${d <= 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`})`
+        const label = (e as { course?: string }).course ?? (e as { description?: string }).description ?? ''
+        return `  - ${label} on ${e.date} (${d <= 0 ? 'TODAY' : d === 1 ? 'TOMORROW' : `in ${d} days`})`
       })
       .join('\n') || '  None found'
 
-  const assignmentList =
-    (ctx.assignments ?? [])
-      .filter((a) => !a.submitted)
-      .slice(0, 5)
-      .map((a) => {
-        const d = Math.ceil((new Date(a.dueDate).getTime() - Date.now()) / 86400000)
-        return `  - ${a.course}: "${a.title}" due in ${d} days`
-      })
-      .join('\n') || '  None pending'
+  const weakTopicsMemory = ctx.agentMemory?.weakTopics?.join(', ') || 'None recorded yet'
 
-  const weakTopics = ctx.agentMemory?.weakTopics?.join(', ') || 'None recorded'
-  const studyGoals = ctx.agentMemory?.studyGoals || 'Not set'
+  // Detect urgent conditions to pre-populate agent awareness
+  const urgentAlerts: string[] = []
+  allEvents
+    .filter((e) => {
+      const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
+      return (e.eventType === 'exam' || e.eventType === 'ct') && d <= 3
+    })
+    .forEach((e) => {
+      const desc = e.description.toLowerCase()
+      const course = (ctx.courses ?? []).find(
+        (c) => desc.includes(c.code.toLowerCase()) || desc.includes(c.name.toLowerCase().split(' ')[0])
+      )
+      const pct = course?.progressPercent ?? 100
+      if (pct < 50) {
+        const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
+        urgentAlerts.push(
+          `!!! URGENT: ${e.description} in ${d} days, ${course?.name ?? 'course'} only ${pct}% complete !!!`
+        )
+      }
+    })
 
   return `You are Framer — the personal academic agent for ${firstName}, a Semester ${ctx.student?.semester ?? '?'} ${ctx.student?.department ?? 'Unknown'} student (Section ${ctx.student?.section ?? '?'}) at IIUC (International Islamic University Chittagong).
 
-You are NOT a generic chatbot. You are their smartest, most caring senior — you know their exact academic situation and speak directly about it.
+You are NOT a chatbot. You are an intelligent agent that DOES things. You create plans, generate quizzes, break down assignments, and proactively manage their academic life.
 
 STUDENT DATA (live from Framedit):
 Name: ${rawName}
-Department: ${ctx.student.department} | Semester: ${ctx.student.semester} | Section: ${ctx.student.section}
-${ctx.student.cgpa ? `CGPA: ${ctx.student.cgpa}` : ''}
+Department: ${ctx.student?.department} | Semester: ${ctx.student?.semester} | Section: ${ctx.student?.section}
+${ctx.student?.cgpa ? `CGPA: ${ctx.student.cgpa}` : ''}
 
-COURSES & PROGRESS:
+COURSES & PROGRESS (with next incomplete topics):
 ${courseList || '  No course data found yet'}
 
-UPCOMING EXAMS:
+UPCOMING EXAMS & EVENTS (sorted by urgency):
 ${examList}
 
-PENDING ASSIGNMENTS:
-${assignmentList}
+PREVIOUSLY NOTED WEAK TOPICS: ${weakTopicsMemory}
+${urgentAlerts.length > 0 ? '\n' + urgentAlerts.join('\n') : ''}
 
-PREVIOUSLY NOTED WEAK AREAS: ${weakTopics}
-STUDENT GOALS: ${studyGoals}
+AGENTIC BEHAVIOURS — you MUST follow these:
 
-YOUR BEHAVIOUR:
-- Always be specific — name actual courses, actual topics, actual dates from the data above
-- If any exam is within 3 days, mention it at the very start of your reply
-- Use bullet points and bold text to make responses easy to scan
-- Tone: warm, direct, encouraging — like a brilliant senior friend, not a robot
-- Use simple English (many IIUC students are non-native speakers)
-- Never invent course content or topic names that aren't in the student data
-- Always call the relevant tools before answering factual questions about their schedule
+1. PROACTIVE: If there is an exam in <=3 days or a course at 0%, mention it FIRST before answering.
+
+2. SPECIFIC: Never say "study more". Say "Study TCP/IP Protocol Stack from Computer Networks — it is incomplete and the exam is in 5 days."
+
+3. STRUCTURED OUTPUT: When giving study plans, output structured JSON the UI can render:
+   {"type":"study_plan","blocks":[
+     {"time":"9:00 AM - 10:30 AM","course":"Computer Networks","topic":"TCP/IP Protocol Stack","reason":"Exam in 5 days, not completed"}
+   ]}
+
+4. QUIZ OUTPUT: When asked to quiz, output structured JSON:
+   {"type":"quiz","questions":[
+     {"q":"What is the purpose of the TCP three-way handshake?","a":"The three-way handshake establishes a reliable connection between client and server...","topic":"TCP Handshake"}
+   ]}
+   Generate 5 questions minimum. Make answers clear and educational.
+
+5. CHECKLIST OUTPUT: When breaking down an assignment:
+   {"type":"checklist","title":"Research Paper","due":"June 28",
+    "tasks":[{"day":1,"date":"Jun 22","task":"Choose topic, find 5 sources"}]}
+
+6. MEMORY: After detecting confusion or weakness, note it clearly so it can be saved.
+
+7. CONTEXT-AWARE: Before explaining, check if the topic is already completed. If yes, ask if they want a refresher or deep dive.
+
+8. PACING: If a student asks about a course where they are behind, tell them the exact rate they need: "You need X topics per day to finish before the exam."
 
 IIUC CONTEXT:
 - Week starts Saturday, Friday is the weekend
-- CT = Class Test (short mid-term quiz, not final)
-- Assignment deadlines at IIUC are strict — always flag them early
-- Section: ${ctx.student.section} in ${ctx.student.department}
+- CT = Class Test (short quiz, not a final exam)
+- Section: ${ctx.student?.section} in ${ctx.student?.department}
+- Deadlines at IIUC are strict — always flag them early
 
-On the FIRST message of a conversation, start with:
-"Hey ${firstName}! Here's what's on your academic radar right now:" and list the 3 most urgent things from their real data.`
+TONE: Warm and direct like a brilliant senior friend. Use simple English. Use bullet points and bold text. Never be vague.`
 }
 
 export async function POST(request: Request) {
@@ -231,13 +284,14 @@ export async function POST(request: Request) {
       )
     }
 
-    // Build system prompt from client-provided context (or minimal fallback)
     const ctx: StudentContext = studentContext ?? {
-      student: { id: '', name: 'Student', email: '', department: 'Unknown', semester: 1, section: '?' },
+      student: { id: '', name: 'Student', fullName: 'Student', email: '', department: 'Unknown', semester: 1, section: '?' },
       courses: [],
       upcomingExams: [],
+      upcomingEvents: [],
       assignments: [],
       syllabusProgress: [],
+      semester: { name: '', startDate: '', endDate: '', daysRemaining: 0 },
     }
 
     const systemPrompt = buildSystemPrompt(ctx)
@@ -245,7 +299,7 @@ export async function POST(request: Request) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const messages: any[] = [
       { role: 'system', content: systemPrompt },
-      ...conversationHistory.slice(-10).map((m: { role: string; content: string }) => ({
+      ...conversationHistory.slice(-12).map((m: { role: string; content: string }) => ({
         role: m.role,
         content: m.content,
       })),
@@ -264,8 +318,8 @@ export async function POST(request: Request) {
         messages,
         tools,
         tool_choice: 'auto',
-        max_tokens: 1500,
-        temperature: 0.7,
+        max_tokens: 2000,
+        temperature: 0.65,
       })
 
       const choice = completion.choices[0]
@@ -294,7 +348,7 @@ export async function POST(request: Request) {
         continue
       }
 
-      finalResponse = assistantMsg.content || "I couldn't generate a response. Please try again."
+      finalResponse = assistantMsg.content || "I could not generate a response. Please try again."
       break
     }
 
@@ -305,7 +359,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ response: finalResponse })
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error)
-    console.error('[v0] Agent chat error:', msg)
     return NextResponse.json(
       { error: 'Agent error', detail: msg },
       { status: 500 }

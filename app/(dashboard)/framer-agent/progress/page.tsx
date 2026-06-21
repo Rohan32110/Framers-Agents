@@ -1,9 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { ChevronDown, ChevronUp, AlertCircle } from 'lucide-react'
+import { ChevronDown, ChevronUp, AlertCircle, ArrowUp, ArrowRight, Minus } from 'lucide-react'
 import { useStudentData } from '@/hooks/use-student-data'
 import { AppShell } from '@/components/framer-agent/app-shell'
+import { useRouter } from 'next/navigation'
 import type { CourseProgress } from '@/lib/framedit-api'
 
 function ProgressBar({ pct }: { pct: number }) {
@@ -18,7 +19,39 @@ function ProgressBar({ pct }: { pct: number }) {
   )
 }
 
-function CourseDetailCard({ course }: { course: CourseProgress }) {
+// Simulated trend: >50% = up, 10-50% = stagnant, <10% = down
+function TrendIndicator({ pct }: { pct: number }) {
+  if (pct >= 50) {
+    return (
+      <span className="flex items-center gap-1 text-emerald-400 text-xs">
+        <ArrowUp size={11} />
+        On track
+      </span>
+    )
+  }
+  if (pct >= 10) {
+    return (
+      <span className="flex items-center gap-1 text-amber-400 text-xs">
+        <Minus size={11} />
+        Stagnant
+      </span>
+    )
+  }
+  return (
+    <span className="flex items-center gap-1 text-red-400 text-xs">
+      <ArrowUp size={11} className="rotate-180" />
+      Needs work
+    </span>
+  )
+}
+
+function CourseDetailCard({
+  course,
+  onTopicTap,
+}: {
+  course: CourseProgress
+  onTopicTap: (courseName: string, topicTitle: string) => void
+}) {
   const [open, setOpen] = useState(false)
   const pct =
     course.progressPercent ??
@@ -38,11 +71,14 @@ function CourseDetailCard({ course }: { course: CourseProgress }) {
             <p className="text-white font-semibold text-sm truncate">{course.name}</p>
             <span className={`text-sm font-bold shrink-0 ${color}`}>{pct}%</span>
           </div>
-          <p className="text-[#8B8BA0] text-xs mb-3">
-            {course.code}
-            {course.teacher && ` · ${course.teacher}`}
-            {course.credits && ` · ${course.credits} credits`}
-          </p>
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-[#8B8BA0] text-xs">
+              {course.code}
+              {course.teacher && ` · ${course.teacher}`}
+              {course.credits && ` · ${course.credits} credits`}
+            </p>
+            <TrendIndicator pct={pct} />
+          </div>
           <ProgressBar pct={pct} />
           <p className="text-[#8B8BA0] text-xs mt-2">
             {course.completedTopics}/{course.totalTopics} topics complete
@@ -56,26 +92,36 @@ function CourseDetailCard({ course }: { course: CourseProgress }) {
 
       {open && course.topics && course.topics.length > 0 && (
         <div className="border-t border-white/5 px-5 pb-4 pt-3">
-          <p className="text-[#8B8BA0] text-xs uppercase tracking-wide mb-3">Topics</p>
+          <p className="text-[#8B8BA0] text-xs uppercase tracking-wide mb-3">Topics — tap incomplete to explain</p>
           <ul className="flex flex-col gap-2">
             {course.topics.map((t) => (
-              <li key={t.id} className="flex items-center gap-3">
-                <span
-                  className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 text-[10px] ${
+              <li key={t.id}>
+                <button
+                  onClick={() => !t.completed && onTopicTap(course.name, t.title)}
+                  disabled={t.completed}
+                  className={`w-full flex items-center gap-3 text-left rounded-xl px-3 py-2 transition-colors ${
                     t.completed
-                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
-                      : 'border-white/15 text-transparent'
+                      ? 'cursor-default'
+                      : 'hover:bg-[#6C63FF]/8 hover:border-[#6C63FF]/20 border border-transparent'
                   }`}
+                  aria-label={t.completed ? t.title : `Explain ${t.title}`}
                 >
-                  {t.completed ? '✓' : ''}
-                </span>
-                <span
-                  className={`text-sm ${
-                    t.completed ? 'text-[#8B8BA0] line-through' : 'text-white'
-                  }`}
-                >
-                  {t.title}
-                </span>
+                  <span
+                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 text-[10px] ${
+                      t.completed
+                        ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
+                        : 'border-white/15 text-transparent'
+                    }`}
+                  >
+                    {t.completed ? '✓' : ''}
+                  </span>
+                  <span className={`text-sm flex-1 ${t.completed ? 'text-[#8B8BA0] line-through' : 'text-white'}`}>
+                    {t.title}
+                  </span>
+                  {!t.completed && (
+                    <ArrowRight size={12} className="text-[#6C63FF]/50 shrink-0" />
+                  )}
+                </button>
               </li>
             ))}
           </ul>
@@ -98,6 +144,7 @@ function ProgressSkeleton() {
 
 export default function ProgressPage() {
   const { ctx, loading, error, retry } = useStudentData()
+  const router = useRouter()
 
   const overallPct =
     ctx?.courses && ctx.courses.length > 0
@@ -111,6 +158,17 @@ export default function ProgressPage() {
           ) / ctx.courses.length
         )
       : 0
+
+  // Tapping an incomplete topic navigates to chat with the explain prompt
+  function handleTopicTap(courseName: string, topicTitle: string) {
+    const prompt = encodeURIComponent(
+      `Explain the topic "${topicTitle}" from ${courseName}. Check my progress data and explain it at the right level for me.`
+    )
+    router.push(`/framer-agent/chat?prompt=${prompt}`)
+  }
+
+  // Weak topics from agent memory
+  const weakTopics = ctx?.agentMemory?.weakTopics ?? []
 
   return (
     <AppShell>
@@ -131,6 +189,7 @@ export default function ProgressPage() {
 
       {ctx && !loading && (
         <div className="p-5 md:p-8 flex flex-col gap-6 pb-28 md:pb-10">
+
           {/* Header */}
           <header className="flex items-end justify-between gap-4">
             <div>
@@ -148,16 +207,45 @@ export default function ProgressPage() {
           {/* Overall progress bar */}
           <ProgressBar pct={overallPct} />
 
+          {/* Weak topics section */}
+          {weakTopics.length > 0 && (
+            <section>
+              <h2 className="text-white font-semibold text-base mb-3">Weak Topics</h2>
+              <div className="bg-[#1A1A2E] border border-amber-500/20 rounded-2xl p-4">
+                <p className="text-[#8B8BA0] text-xs mb-3">Topics you found difficult — tap to review:</p>
+                <ul className="flex flex-wrap gap-2">
+                  {weakTopics.map((topic) => (
+                    <li key={topic}>
+                      <button
+                        onClick={() =>
+                          router.push(
+                            `/framer-agent/chat?prompt=${encodeURIComponent(
+                              `Explain "${topic}" again — I found it difficult before. Try a different approach or analogy.`
+                            )}`
+                          )
+                        }
+                        className="text-xs text-amber-300 border border-amber-500/25 bg-amber-500/8 rounded-full px-3 py-1.5 hover:bg-amber-500/15 transition-colors"
+                      >
+                        {topic}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          )}
+
           {/* Course cards */}
           {ctx.courses && ctx.courses.length > 0 ? (
             <div className="flex flex-col gap-3 mt-2">
               {[...ctx.courses]
-                .sort(
-                  (a, b) =>
-                    (a.progressPercent ?? 0) - (b.progressPercent ?? 0)
-                )
+                .sort((a, b) => (a.progressPercent ?? 0) - (b.progressPercent ?? 0))
                 .map((course) => (
-                  <CourseDetailCard key={course.id} course={course} />
+                  <CourseDetailCard
+                    key={course.id}
+                    course={course}
+                    onTopicTap={handleTopicTap}
+                  />
                 ))}
             </div>
           ) : (

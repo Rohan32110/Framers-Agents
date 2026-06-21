@@ -1,0 +1,49 @@
+'use client'
+
+import { useState } from 'react'
+import { ThumbsUp, ThumbsDown } from 'lucide-react'
+
+interface FeedbackButtonsProps {
+  messageId: string
+  onFeedback?: (messageId: string, positive: boolean) => void
+}
+
+export function FeedbackButtons({ messageId, onFeedback }: FeedbackButtonsProps) {
+  const [voted, setVoted] = useState<'up' | 'down' | null>(null)
+
+  function handleVote(positive: boolean) {
+    const vote = positive ? 'up' : 'down'
+    setVoted(vote)
+    onFeedback?.(messageId, positive)
+  }
+
+  if (voted) {
+    return (
+      <p className="text-[11px] text-[#8B8BA0] pl-1 mt-1">
+        {voted === 'up' ? 'Got it — noted.' : 'Got it — I will try a different approach next time.'}
+      </p>
+    )
+  }
+
+  return (
+    <div className="flex items-center gap-2 mt-2 pl-1">
+      <p className="text-[11px] text-[#8B8BA0]">Did that help?</p>
+      <button
+        onClick={() => handleVote(true)}
+        className="flex items-center gap-1 text-[11px] text-[#8B8BA0] hover:text-emerald-400 transition-colors px-2 py-1 rounded-lg border border-white/8 hover:border-emerald-500/30"
+        aria-label="Yes, that helped"
+      >
+        <ThumbsUp size={11} />
+        Yes
+      </button>
+      <button
+        onClick={() => handleVote(false)}
+        className="flex items-center gap-1 text-[11px] text-[#8B8BA0] hover:text-red-400 transition-colors px-2 py-1 rounded-lg border border-white/8 hover:border-red-500/30"
+        aria-label="No, that did not help"
+      >
+        <ThumbsDown size={11} />
+        No
+      </button>
+    </div>
+  )
+}

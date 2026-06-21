@@ -1,10 +1,14 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { Sparkles, RefreshCw, AlertCircle } from 'lucide-react'
+import { Sparkles, RefreshCw, AlertCircle, Zap } from 'lucide-react'
 import { useStudentData } from '@/hooks/use-student-data'
 import { AppShell } from '@/components/framer-agent/app-shell'
+import { DeadlineRadar } from '@/components/framer-agent/deadline-radar'
+import { RiskAlert } from '@/components/framer-agent/risk-alert'
+import { StudyPlanBlock } from '@/components/framer-agent/study-plan-block'
 import type { CourseProgress, UpcomingEvent } from '@/lib/framedit-api'
+import type { StudyBlock } from '@/components/framer-agent/study-plan-block'
 import ReactMarkdown from 'react-markdown'
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -23,15 +27,9 @@ function useGreeting(): string {
 // ── Snapshot card ─────────────────────────────────────────────────────────────
 
 function SnapshotCard({
-  label,
-  title,
-  sub,
-  variant = 'purple',
+  label, title, sub, variant = 'purple',
 }: {
-  label: string
-  title: string
-  sub: string
-  variant?: 'purple' | 'red' | 'amber' | 'green'
+  label: string; title: string; sub: string; variant?: 'purple' | 'red' | 'amber' | 'green'
 }) {
   const colors: Record<string, string> = {
     purple: 'border-[#6C63FF]/30 bg-[#6C63FF]/10',
@@ -40,10 +38,7 @@ function SnapshotCard({
     green: 'border-emerald-500/30 bg-emerald-500/10',
   }
   const labelColors: Record<string, string> = {
-    purple: 'text-[#9F99FF]',
-    red: 'text-red-400',
-    amber: 'text-amber-400',
-    green: 'text-emerald-400',
+    purple: 'text-[#9F99FF]', red: 'text-red-400', amber: 'text-amber-400', green: 'text-emerald-400',
   }
   return (
     <div className={`shrink-0 w-48 rounded-2xl border p-4 flex flex-col gap-2 ${colors[variant]}`}>
@@ -54,7 +49,7 @@ function SnapshotCard({
   )
 }
 
-// ── Course card with circular progress ───────────────────────────────────────
+// ── Course card ───────────────────────────────────────────────────────────────
 
 function CourseCard({ course }: { course: CourseProgress }) {
   const [expanded, setExpanded] = useState(false)
@@ -90,9 +85,7 @@ function CourseCard({ course }: { course: CourseProgress }) {
         <div className="min-w-0">
           <p className="text-white text-sm font-semibold truncate">{course.name}</p>
           <p className="text-[#8B8BA0] text-xs mt-0.5">{course.code}</p>
-          <p className="text-[#8B8BA0] text-xs mt-1">
-            {course.completedTopics}/{course.totalTopics} topics
-          </p>
+          <p className="text-[#8B8BA0] text-xs mt-1">{course.completedTopics}/{course.totalTopics} topics</p>
         </div>
       </div>
       {expanded && course.topics && course.topics.length > 0 && (
@@ -122,21 +115,13 @@ function TimelineItem({ event }: { event: UpcomingEvent }) {
 
   return (
     <div className="flex items-start gap-3 py-3 border-b border-white/5 last:border-0">
-      <div
-        className="shrink-0 mt-1.5 w-2 h-2 rounded-full"
-        style={{ backgroundColor: dotColor }}
-        aria-hidden="true"
-      />
+      <div className="shrink-0 mt-1.5 w-2 h-2 rounded-full" style={{ backgroundColor: dotColor }} aria-hidden="true" />
       <div className="flex-1 min-w-0">
         <p className="text-white text-sm">{event.description}</p>
         <p className="text-[#8B8BA0] text-xs mt-0.5">
           {new Date(event.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
           {' · '}
-          {event.daysUntil === 0
-            ? 'Today'
-            : event.daysUntil === 1
-            ? 'Tomorrow'
-            : `in ${event.daysUntil} days`}
+          {event.daysUntil === 0 ? 'Today' : event.daysUntil === 1 ? 'Tomorrow' : `in ${event.daysUntil} days`}
         </p>
       </div>
       {urgent && (
@@ -148,40 +133,93 @@ function TimelineItem({ event }: { event: UpcomingEvent }) {
   )
 }
 
-// ── Auto-generated study plan ─────────────────────────────────────────────────
+// ── Crunch Week Detector ──────────────────────────────────────────────────────
 
-function StudyPlan({ ctx }: { ctx: NonNullable<ReturnType<typeof useStudentData>['ctx']> }) {
-  const [plan, setPlan] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
+function CrunchWeekBanner({ events }: { events: UpcomingEvent[] }) {
+  const [dismissed, setDismissed] = useState(false)
+
+  // Find weeks where 2+ non-holiday events fall within any 3-day window in the next 14 days
+  const upcoming = events.filter((e) => e.eventType !== 'holiday' && e.daysUntil <= 14)
+  let crunch: UpcomingEvent[] = []
+
+  for (let i = 0; i < upcoming.length; i++) {
+    const window = upcoming.filter(
+      (e) => Math.abs(e.daysUntil - upcoming[i].daysUntil) <= 3
+    )
+    if (window.length >= 2 && window.length > crunch.length) crunch = window
+  }
+
+  if (crunch.length < 2 || dismissed) return null
+
+  return (
+    <div className="flex items-start gap-3 px-4 py-3 rounded-xl border border-amber-500/25 bg-amber-500/8">
+      <Zap size={15} className="text-amber-400 shrink-0 mt-0.5" />
+      <div className="flex-1 min-w-0">
+        <p className="text-amber-300 text-sm font-medium">Heavy week ahead</p>
+        <p className="text-amber-300/70 text-xs mt-0.5">
+          {crunch.map((e) => e.description).join(' + ')} — all within a few days of each other. Start preparing now.
+        </p>
+      </div>
+      <button
+        onClick={() => setDismissed(true)}
+        className="text-amber-400/60 hover:text-amber-400 transition-colors text-xs shrink-0"
+        aria-label="Dismiss"
+      >
+        ✕
+      </button>
+    </div>
+  )
+}
+
+// ── Smart Study Plan ─────────────────────────────────────────────────────────
+
+function SmartStudyPlan({ ctx }: { ctx: NonNullable<ReturnType<typeof useStudentData>['ctx']> }) {
+  const [mode, setMode] = useState<'loading' | 'text' | 'blocks'>('loading')
+  const [textPlan, setTextPlan] = useState<string | null>(null)
+  const [blocks, setBlocks] = useState<StudyBlock[]>([])
   const [gen, setGen] = useState(0)
 
   const generate = useCallback(async () => {
-    setLoading(true)
-    setPlan(null)
+    setMode('loading')
+    setTextPlan(null)
+    setBlocks([])
     try {
       const res = await fetch('/api/agent/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message:
-            'Based on my data, give me a specific 3-point study plan for today. Be brief, use bullet points, be specific with course and topic names.',
+          message: 'Give me a specific study plan for today as structured JSON time blocks. Name exact topics and courses.',
           studentContext: ctx,
           conversationHistory: [],
+          requestStructured: true,
         }),
       })
       if (!res.ok) throw new Error(`API ${res.status}`)
       const data = await res.json()
-      setPlan(data.reply ?? data.content ?? data.message ?? null)
+      const reply: string = data.response ?? data.reply ?? ''
+
+      // Try to extract structured JSON block
+      const match = reply.match(/```json\s*([\s\S]*?)```/) || reply.match(/\{[\s\S]*"type"\s*:\s*"study_plan"[\s\S]*\}/)
+      if (match) {
+        try {
+          const parsed = JSON.parse(match[1] ?? match[0])
+          if (parsed.type === 'study_plan' && Array.isArray(parsed.blocks)) {
+            setBlocks(parsed.blocks)
+            setMode('blocks')
+            return
+          }
+        } catch { /* fall through to text */ }
+      }
+
+      setTextPlan(reply)
+      setMode('text')
     } catch (e) {
-      setPlan(`Could not generate study plan. ${e instanceof Error ? e.message : ''}`)
-    } finally {
-      setLoading(false)
+      setTextPlan(`Could not generate study plan. ${e instanceof Error ? e.message : ''}`)
+      setMode('text')
     }
   }, [ctx])
 
-  useEffect(() => {
-    generate()
-  }, [generate, gen])
+  useEffect(() => { generate() }, [generate, gen])
 
   return (
     <section>
@@ -189,23 +227,27 @@ function StudyPlan({ ctx }: { ctx: NonNullable<ReturnType<typeof useStudentData>
         <h2 className="text-white font-semibold text-base">Framer suggests for today</h2>
         <button
           onClick={() => setGen((n) => n + 1)}
-          disabled={loading}
+          disabled={mode === 'loading'}
           className="flex items-center gap-1.5 text-xs text-[#8B8BA0] hover:text-white transition-colors disabled:opacity-40"
           aria-label="Regenerate study plan"
         >
-          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+          <RefreshCw size={13} className={mode === 'loading' ? 'animate-spin' : ''} />
           Regenerate
         </button>
       </div>
-      {loading ? (
+      {mode === 'loading' && (
         <div className="flex flex-col gap-2">
           {[...Array(3)].map((_, i) => (
             <div key={i} className="h-12 bg-[#1A1A2E] rounded-xl animate-pulse" />
           ))}
         </div>
-      ) : (
+      )}
+      {mode === 'blocks' && blocks.length > 0 && (
+        <StudyPlanBlock blocks={blocks} storageKey={`study-plan-${new Date().toDateString()}`} />
+      )}
+      {mode === 'text' && (
         <div className="bg-[#1A1A2E] border border-[#6C63FF]/20 rounded-2xl p-5 text-sm text-[#D0D0E8] leading-relaxed">
-          <ReactMarkdown>{plan ?? ''}</ReactMarkdown>
+          <ReactMarkdown>{textPlan ?? ''}</ReactMarkdown>
         </div>
       )}
     </section>
@@ -287,7 +329,15 @@ export default function FramerAgentHomePage() {
             </p>
           </header>
 
-          {/* B — Today's snapshot */}
+          {/* B — Proactive risk alerts */}
+          <RiskAlert ctx={ctx} />
+
+          {/* C — Crunch week detector */}
+          {ctx.upcomingEvents && ctx.upcomingEvents.length > 0 && (
+            <CrunchWeekBanner events={ctx.upcomingEvents} />
+          )}
+
+          {/* D — Today's snapshot */}
           <section>
             <h2 className="text-white font-semibold text-base mb-4">Today&apos;s Snapshot</h2>
             <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
@@ -296,29 +346,18 @@ export default function FramerAgentHomePage() {
                 const nextExam = [...events]
                   .filter((e) => e.eventType === 'exam' || e.eventType === 'ct')
                   .sort((a, b) => a.daysUntil - b.daysUntil)[0]
-
                 const weakest = [...(ctx.courses ?? [])]
                   .filter((c) => c.totalTopics > 0)
                   .sort((a, b) => (a.progressPercent ?? 0) - (b.progressPercent ?? 0))[0]
-
                 const nextAssignment = [...events]
                   .filter((e) => e.eventType === 'assignment')
                   .sort((a, b) => a.daysUntil - b.daysUntil)[0]
-
                 return (
                   <>
                     <SnapshotCard
                       label="Next Exam"
                       title={nextExam?.description ?? 'No exams scheduled'}
-                      sub={
-                        nextExam
-                          ? nextExam.daysUntil === 0
-                            ? 'Today'
-                            : nextExam.daysUntil === 1
-                            ? 'Tomorrow'
-                            : `in ${nextExam.daysUntil} days`
-                          : '—'
-                      }
+                      sub={nextExam ? (nextExam.daysUntil === 0 ? 'Today' : nextExam.daysUntil === 1 ? 'Tomorrow' : `in ${nextExam.daysUntil} days`) : '—'}
                       variant={nextExam && nextExam.daysUntil <= 5 ? 'red' : 'purple'}
                     />
                     <SnapshotCard
@@ -330,13 +369,7 @@ export default function FramerAgentHomePage() {
                     <SnapshotCard
                       label="Due Soon"
                       title={nextAssignment?.description ?? 'Nothing due'}
-                      sub={
-                        nextAssignment
-                          ? nextAssignment.daysUntil <= 1
-                            ? 'Tomorrow'
-                            : `in ${nextAssignment.daysUntil} days`
-                          : '—'
-                      }
+                      sub={nextAssignment ? (nextAssignment.daysUntil <= 1 ? 'Tomorrow' : `in ${nextAssignment.daysUntil} days`) : '—'}
                       variant={nextAssignment && nextAssignment.daysUntil <= 2 ? 'amber' : 'green'}
                     />
                   </>
@@ -345,7 +378,15 @@ export default function FramerAgentHomePage() {
             </div>
           </section>
 
-          {/* C — Course progress grid */}
+          {/* E — Deadline Radar */}
+          {ctx.upcomingEvents && ctx.upcomingEvents.length > 0 && (
+            <DeadlineRadar events={ctx.upcomingEvents} courses={ctx.courses ?? []} />
+          )}
+
+          {/* F — Smart study plan */}
+          <SmartStudyPlan ctx={ctx} />
+
+          {/* G — Course progress grid */}
           {ctx.courses && ctx.courses.length > 0 && (
             <section>
               <h2 className="text-white font-semibold text-base mb-4">Your Courses</h2>
@@ -357,7 +398,7 @@ export default function FramerAgentHomePage() {
             </section>
           )}
 
-          {/* D — Upcoming timeline */}
+          {/* H — Upcoming timeline */}
           {ctx.upcomingEvents && ctx.upcomingEvents.length > 0 && (
             <section>
               <h2 className="text-white font-semibold text-base mb-4">What&apos;s coming up</h2>
@@ -371,9 +412,6 @@ export default function FramerAgentHomePage() {
               </div>
             </section>
           )}
-
-          {/* E — Auto-generated study plan */}
-          <StudyPlan ctx={ctx} />
 
         </div>
       )}
