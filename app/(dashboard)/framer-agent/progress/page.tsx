@@ -176,11 +176,11 @@ export default function ProgressPage() {
 
       {error && !loading && (
         <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 p-8 text-center">
-          <AlertCircle className="text-red-400 w-8 h-8" />
-          <p className="text-[#8B8BA0] text-sm max-w-sm">{error}</p>
+          <AlertCircle className="text-destructive w-8 h-8" />
+          <p className="text-muted-foreground text-sm max-w-sm">{error}</p>
           <button
             onClick={retry}
-            className="text-sm text-white bg-[#6C63FF] hover:bg-[#5A52E0] px-5 py-2.5 rounded-lg transition-colors"
+            className="text-sm text-primary-foreground bg-primary hover:bg-primary/90 px-5 py-2.5 rounded-lg transition-colors"
           >
             Retry
           </button>
@@ -193,14 +193,14 @@ export default function ProgressPage() {
           {/* Header */}
           <header className="flex items-end justify-between gap-4">
             <div>
-              <h1 className="text-xl font-bold text-white">Syllabus Progress</h1>
-              <p className="text-[#8B8BA0] text-sm mt-1">
+              <h1 className="text-xl font-bold text-foreground">Syllabus Progress</h1>
+              <p className="text-muted-foreground text-sm mt-1">
                 {ctx.courses?.length ?? 0} courses this semester
               </p>
             </div>
             <div className="text-right shrink-0">
-              <p className="text-3xl font-bold text-white">{overallPct}%</p>
-              <p className="text-[#8B8BA0] text-xs">Overall</p>
+              <p className="text-3xl font-bold text-foreground">{overallPct}%</p>
+              <p className="text-muted-foreground text-xs">Overall</p>
             </div>
           </header>
 
@@ -210,9 +210,9 @@ export default function ProgressPage() {
           {/* Weak topics section */}
           {weakTopics.length > 0 && (
             <section>
-              <h2 className="text-white font-semibold text-base mb-3">Weak Topics</h2>
-              <div className="bg-[#1A1A2E] border border-amber-500/20 rounded-2xl p-4">
-                <p className="text-[#8B8BA0] text-xs mb-3">Topics you found difficult — tap to review:</p>
+              <h2 className="text-foreground font-semibold text-base mb-3">Weak Topics</h2>
+              <div className="bg-white border border-amber-200 rounded-2xl p-4 card-shadow">
+                <p className="text-muted-foreground text-xs mb-3">Topics you found difficult — tap to review:</p>
                 <ul className="flex flex-wrap gap-2">
                   {weakTopics.map((topic) => (
                     <li key={topic}>
@@ -224,7 +224,7 @@ export default function ProgressPage() {
                             )}`
                           )
                         }
-                        className="text-xs text-amber-300 border border-amber-500/25 bg-amber-500/8 rounded-full px-3 py-1.5 hover:bg-amber-500/15 transition-colors"
+                        className="text-xs text-amber-700 border border-amber-200 bg-amber-50 rounded-full px-3 py-1.5 hover:bg-amber-100 transition-colors"
                       >
                         {topic}
                       </button>
@@ -249,7 +249,7 @@ export default function ProgressPage() {
                 ))}
             </div>
           ) : (
-            <p className="text-[#8B8BA0] text-sm text-center py-12">
+            <p className="text-muted-foreground text-sm text-center py-12">
               No course progress data available yet.
             </p>
           )}

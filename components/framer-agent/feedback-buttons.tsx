@@ -19,7 +19,7 @@ export function FeedbackButtons({ messageId, onFeedback }: FeedbackButtonsProps)
 
   if (voted) {
     return (
-      <p className="text-[11px] text-[#8B8BA0] pl-1 mt-1">
+      <p className="text-[11px] text-muted-foreground pl-1 mt-1">
         {voted === 'up' ? 'Got it — noted.' : 'Got it — I will try a different approach next time.'}
       </p>
     )
@@ -27,10 +27,10 @@ export function FeedbackButtons({ messageId, onFeedback }: FeedbackButtonsProps)
 
   return (
     <div className="flex items-center gap-2 mt-2 pl-1">
-      <p className="text-[11px] text-[#8B8BA0]">Did that help?</p>
+      <p className="text-[11px] text-muted-foreground">Did that help?</p>
       <button
         onClick={() => handleVote(true)}
-        className="flex items-center gap-1 text-[11px] text-[#8B8BA0] hover:text-emerald-400 transition-colors px-2 py-1 rounded-lg border border-white/8 hover:border-emerald-500/30"
+        className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-emerald-700 transition-colors px-2 py-1 rounded-lg border border-border hover:border-emerald-300 hover:bg-emerald-50"
         aria-label="Yes, that helped"
       >
         <ThumbsUp size={11} />
@@ -38,7 +38,7 @@ export function FeedbackButtons({ messageId, onFeedback }: FeedbackButtonsProps)
       </button>
       <button
         onClick={() => handleVote(false)}
-        className="flex items-center gap-1 text-[11px] text-[#8B8BA0] hover:text-red-400 transition-colors px-2 py-1 rounded-lg border border-white/8 hover:border-red-500/30"
+        className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-red-700 transition-colors px-2 py-1 rounded-lg border border-border hover:border-red-300 hover:bg-red-50"
         aria-label="No, that did not help"
       >
         <ThumbsDown size={11} />

@@ -17,10 +17,10 @@ interface Alert {
 export function RiskAlert({ ctx }: RiskAlertProps) {
   const alerts: Alert[] = []
 
-  // RED: exam in <=3 days AND course progress < 50%
   const events = ctx.upcomingEvents ?? []
   const courses = ctx.courses ?? []
 
+  // RED: exam in <=3 days AND course progress < 50%
   events
     .filter((e) => (e.eventType === 'exam' || e.eventType === 'ct') && e.daysUntil <= 3)
     .forEach((e) => {
@@ -53,7 +53,6 @@ export function RiskAlert({ ctx }: RiskAlertProps) {
     })
 
   const [dismissed, setDismissed] = useState<Set<string>>(new Set())
-
   const visible = alerts.filter((a) => !dismissed.has(a.id))
   if (visible.length === 0) return null
 
@@ -66,22 +65,22 @@ export function RiskAlert({ ctx }: RiskAlertProps) {
             key={alert.id}
             className={`flex items-start gap-3 px-4 py-3 rounded-xl border ${
               isRed
-                ? 'bg-red-500/10 border-red-500/25 text-red-300'
-                : 'bg-amber-500/10 border-amber-500/25 text-amber-300'
+                ? 'bg-red-50 border-red-200 text-red-800'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
             }`}
             role="alert"
           >
             <div className="shrink-0 mt-0.5">
               {isRed ? (
-                <AlertCircle size={15} className="text-red-400" />
+                <AlertCircle size={15} className="text-red-600" />
               ) : (
-                <AlertTriangle size={15} className="text-amber-400" />
+                <AlertTriangle size={15} className="text-amber-600" />
               )}
             </div>
             <p className="text-sm flex-1 leading-snug">{alert.message}</p>
             <button
               onClick={() => setDismissed((prev) => new Set([...prev, alert.id]))}
-              className="shrink-0 opacity-60 hover:opacity-100 transition-opacity"
+              className="shrink-0 opacity-50 hover:opacity-100 transition-opacity"
               aria-label="Dismiss alert"
             >
               <X size={14} />
