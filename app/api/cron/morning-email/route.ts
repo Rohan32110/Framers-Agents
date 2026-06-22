@@ -6,10 +6,8 @@ import Groq from 'groq-sdk'
 import nodemailer from 'nodemailer'
 import type { StudentContext } from '@/lib/framedit-api'
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
-
 /**
- * Morning Email Cron
+ * Morning Email Cron  
  * Runs once per day (configured in vercel.json).
  * For each user who has morning email enabled:
  * 1. Loads their cached student context from Neon
@@ -23,6 +21,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
+  const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
+
   // Load all users with morning email enabled
   const users = await db
     .select()
@@ -33,11 +33,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ message: 'No users with morning email enabled', sent: 0 })
   }
 
-  // Set up SMTP transporter (uses environment variables set in Vercel Vars)
+  // Set up SMTP transporter
   const transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST ?? 'smtp.gmail.com',
     port: parseInt(process.env.SMTP_PORT ?? '587'),
-    secure: process.env.SMTP_SECURE === 'true',
+    secure: process.env.SMTP_PORT === '465',
     auth: {
       user: process.env.SMTP_USER,
       pass: process.env.SMTP_PASS,
@@ -53,84 +53,84 @@ export async function GET(request: Request) {
         .where(eq(studentCache.framEditUserId, user.framEditUserId))
         .limit(1)
 
-      if (cacheRows.length === 0) {
-        throw new Error('No cached context for user')
-      }
+      if (cacheRows.length === 0) throw new Error('No cached context for user')
 
       const ctx = cacheRows[0].contextJson as unknown as StudentContext
       const firstName = (ctx.student?.fullName ?? ctx.student?.name ?? 'Student').split(' ')[0]
       const emailTo = user.morningEmailAddress ?? ctx.student?.email
-      if (!emailTo) throw new Error('No email address')
+      if (!emailTo) throw new Error('No email address for user')
 
-      // Build context summary for the AI
       const incompleteCourses = (ctx.courses ?? [])
         .filter((c) => (c.progressPercent ?? 0) < 100)
-        .map((c) => `${c.name} (${c.code}): ${c.progressPercent ?? 0}% done`)
+        .map((c) => `${c.name} (${c.code}): ${c.progressPercent ?? 0}% done, ${c.completedTopics}/${c.totalTopics} subtopics completed`)
         .join('\n')
 
       const upcomingEvents = (ctx.upcomingEvents ?? [])
         .filter((e) => e.daysUntil <= 7)
         .sort((a, b) => a.daysUntil - b.daysUntil)
-        .map((e) => `- ${e.description} in ${e.daysUntil} days`)
+        .map((e) => `- ${e.description} in ${e.daysUntil} days (${e.eventType})`)
         .join('\n')
 
       const studyHours = parseFloat(user.studyHoursPerDay as string) || 1.0
       const startTime = user.preferredStartTime ?? '09:00'
 
-      // Generate briefing with Groq
+      // Generate AI briefing
       const completion = await groq.chat.completions.create({
         model: 'llama-3.3-70b-versatile',
         messages: [
           {
             role: 'system',
-            content: `You are Framer, a study agent. Generate a concise morning study briefing email for ${firstName}.
-Your briefing must include:
-1. A warm 1-sentence greeting
-2. Today's top 3 study priorities (specific course + topic names, starting at ${startTime}, ${studyHours}h available)
-3. Any urgent deadlines in the next 7 days
-4. One motivational sentence to close
+            content: `You are Framer, a personal academic study agent. Generate a concise morning study briefing email for ${firstName}.
+Include:
+1. A warm 1-sentence greeting with the student's name
+2. Today's top 3 study priorities — pick the most incomplete/urgent courses and suggest specific subtopics (be specific with names, not generic)
+3. Any urgent events or exams in the next 7 days (if any)
+4. A single motivational closing sentence
 
-Output as clean HTML body content (no <html>/<head>/<body> tags). Use <h2> for sections, <ul> for lists.
-Be specific — use real course codes and topic names from the data provided.`
+Format as clean HTML using: <h2> for section headings, <ul><li> for lists, <p> for paragraphs.
+Do NOT include <html>, <head>, or <body> tags. Keep it concise — under 400 words.`
           },
           {
             role: 'user',
-            content: `My courses:\n${incompleteCourses}\n\nUpcoming events:\n${upcomingEvents || 'None in next 7 days'}\n\nI have ${studyHours}h to study today, starting at ${startTime}.`
+            content: `Student: ${firstName}\nStudy time available today: ${studyHours}h starting at ${startTime}\n\nMy courses:\n${incompleteCourses}\n\nUpcoming events:\n${upcomingEvents || 'No urgent events this week'}`
           }
         ],
-        max_tokens: 600,
-        temperature: 0.65,
+        max_tokens: 700,
+        temperature: 0.6,
       })
 
       const htmlContent = completion.choices[0].message.content ?? '<p>Your study briefing is ready.</p>'
-
       const todayStr = new Date().toLocaleDateString('en-GB', {
-        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
+        weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
       })
 
-      const emailHtml = `
-<!DOCTYPE html>
+      const emailHtml = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8" />
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #1a1a2e; max-width: 600px; margin: 0 auto; padding: 32px 24px; }
-    h1 { font-size: 22px; color: #4F46E5; margin-bottom: 4px; }
-    .date { font-size: 13px; color: #64748B; margin-bottom: 24px; }
-    h2 { font-size: 14px; font-weight: 700; color: #1a1a2e; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 24px; margin-bottom: 8px; }
-    ul { margin: 0; padding-left: 18px; }
-    li { margin-bottom: 6px; font-size: 14px; line-height: 1.5; }
-    p { font-size: 14px; line-height: 1.6; }
-    .footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid #E2E8F0; font-size: 12px; color: #94A3B8; }
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#0F172A;max-width:600px;margin:0 auto;padding:32px 24px;background:#fff}
+    .header{border-bottom:2px solid #EEF2FF;padding-bottom:16px;margin-bottom:24px}
+    .brand{font-size:13px;font-weight:700;color:#4F46E5;letter-spacing:.05em;text-transform:uppercase}
+    h1{font-size:24px;font-weight:700;margin:6px 0 4px;color:#0F172A}
+    .date{font-size:13px;color:#64748B}
+    h2{font-size:13px;font-weight:700;color:#4F46E5;text-transform:uppercase;letter-spacing:.08em;margin:20px 0 8px}
+    ul{margin:0;padding-left:20px}
+    li{margin-bottom:6px;font-size:14px;line-height:1.6;color:#1E293B}
+    p{font-size:14px;line-height:1.6;color:#334155;margin:0 0 12px}
+    .footer{margin-top:36px;padding-top:16px;border-top:1px solid #E2E8F0;font-size:11px;color:#94A3B8;text-align:center}
   </style>
 </head>
 <body>
-  <h1>Good morning, ${firstName}</h1>
-  <p class="date">${todayStr}</p>
+  <div class="header">
+    <div class="brand">Framer Agent</div>
+    <h1>Good morning, ${firstName}</h1>
+    <div class="date">${todayStr}</div>
+  </div>
   ${htmlContent}
   <div class="footer">
-    Sent by Framer Agent &mdash; your personal academic study assistant.<br/>
-    Manage your preferences at framer-agent/settings.
+    Sent automatically by Framer &mdash; your personal academic study agent.<br/>
+    Manage your email preferences at framer-agent/settings.
   </div>
 </body>
 </html>`
@@ -138,15 +138,14 @@ Be specific — use real course codes and topic names from the data provided.`
       await transporter.sendMail({
         from: `"Framer Agent" <${process.env.SMTP_USER}>`,
         to: emailTo,
-        subject: `Your Study Plan for ${todayStr}`,
+        subject: `Your Study Plan — ${todayStr}`,
         html: emailHtml,
       })
 
-      // Log success
       await db.insert(automationLog).values({
         framEditUserId: user.framEditUserId,
         actionType: 'morning_email',
-        payload: { to: emailTo, subject: `Your Study Plan for ${todayStr}` },
+        payload: { to: emailTo },
         status: 'success',
       })
     })
