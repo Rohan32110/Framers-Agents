@@ -1,8 +1,19 @@
 {
   "crons": [
     {
+      "path": "/api/cron/morning-email",
+      "schedule": "0 1 * * *",
+      "comment": "Morning study briefing emails — runs at 1 AM UTC (adjust per user's timezone via settings)"
+    },
+    {
+      "path": "/api/cron/sync-framedit",
+      "schedule": "0 0 * * *",
+      "comment": "Midnight Framedit cache invalidation — marks all cached student data stale for next-visit refresh"
+    },
+    {
       "path": "/api/cron/morning-briefing",
-      "schedule": "0 1 * * *"
+      "schedule": "0 1 * * *",
+      "comment": "Legacy push notification briefing — kept for backwards compatibility"
     }
   ]
 }

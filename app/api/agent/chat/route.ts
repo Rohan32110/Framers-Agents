@@ -161,18 +161,26 @@ Include 3-5 blocks. Pick topics from the weakCourses data above — use real top
   }
 }
 
-function buildSystemPrompt(ctx: StudentContext): string {
+function buildSystemPrompt(ctx: StudentContext, studyHours?: number, examOverrides?: Array<{ courseCode: string; date: string }>): string {
   const rawName = ctx.student?.fullName ?? ctx.student?.name ?? 'Student'
   const firstName = rawName.split(' ')[0]
+
+  // IMPORTANT TERMINOLOGY:
+  // Each course has exactly 8 SEGMENTS (main topics). Under each segment there are multiple SUBTOPICS.
+  // The Framedit API returns `topics` which are the SUBTOPICS (the leaf-level items).
+  // We group subtopics into 8 segments (every Math.ceil(totalSubtopics/8) subtopics per segment).
 
   const courseList = (ctx.courses ?? [])
     .map((c) => {
       const prog = (ctx.syllabusProgress ?? []).find((p) => p.course === c.name)
       const pct = c.progressPercent ?? (prog ? Math.round((prog.completed / prog.total) * 100) : 0)
-      const completed = c.completedTopics ?? prog?.completed ?? 0
-      const total = c.totalTopics ?? prog?.total ?? 0
-      const nextTopics = (c.topics ?? []).filter((t) => !t.completed).slice(0, 3).map((t) => t.title).join(', ')
-      return `  - ${c.name} (${c.code}) | Teacher: ${c.teacher} | Progress: ${pct}% (${completed}/${total} topics)${nextTopics ? ` | Next: ${nextTopics}` : ''}`
+      const completedSubtopics = c.completedTopics ?? prog?.completed ?? 0
+      const totalSubtopics = c.totalTopics ?? prog?.total ?? 0
+      const totalSegments = 8  // Always exactly 8 segments per course
+      // Estimate completed segments based on subtopic ratio
+      const completedSegments = totalSubtopics > 0 ? Math.round((completedSubtopics / totalSubtopics) * 8) : 0
+      const nextSubtopics = (c.topics ?? []).filter((t) => !t.completed).slice(0, 3).map((t) => t.title).join(', ')
+      return `  - ${c.name} (${c.code}) | Teacher: ${c.teacher} | Progress: ${pct}%\n    Subtopics: ${completedSubtopics}/${totalSubtopics} | Segments: ~${completedSegments}/${totalSegments}${nextSubtopics ? `\n    Next subtopics: ${nextSubtopics}` : ''}`
     })
     .join('\n')
 
@@ -215,9 +223,30 @@ function buildSystemPrompt(ctx: StudentContext): string {
       }
     })
 
+  // Build study timeline context if settings provided
+  const studyTimelineNote = studyHours
+    ? `\nSTUDY SETTINGS: ${studyHours} hours/day scheduled. Use this when building plans.`
+    : ''
+  const examOverrideNote = examOverrides && examOverrides.length > 0
+    ? `\nMANUAL EXAM OVERRIDES: ${examOverrides.map((o) => `${o.courseCode} → ${o.date}`).join(', ')}`
+    : ''
+
   return `You are Framer — the personal academic agent for ${firstName}, a Semester ${ctx.student?.semester ?? '?'} ${ctx.student?.department ?? 'Unknown'} student (Section ${ctx.student?.section ?? '?'}) at IIUC (International Islamic University Chittagong).
 
 You are NOT a chatbot. You are an intelligent agent that DOES things. You create plans, generate quizzes, break down assignments, and proactively manage their academic life.
+
+CRITICAL TERMINOLOGY — you MUST use these terms correctly:
+- SEGMENT: Each course is divided into exactly 8 SEGMENTS (the main topic groups). Think "Chapter 1 through Chapter 8". There are ALWAYS 8 segments per course, no more, no less.
+- SUBTOPIC: Under each segment, there are multiple SUBTOPICS (the individual items to study, shown as checkboxes in the syllabus view).
+- The Framedit API gives you a flat list of "topics" — these are actually the SUBTOPICS. Segments are derived by grouping subtopics.
+
+WHEN ANSWERING QUESTIONS ABOUT COUNTS:
+- "How many segments?" → Always 8 per course (so 11 courses = 88 segments total).
+- "How many subtopics?" → Count the individual topics from the topics[] array (these are the checkboxes).
+- "How many main topics?" → This means SEGMENTS → always 8 per course.
+- "How many chapters?" → Treat as SEGMENTS → always 8.
+- NEVER answer "main topics number" with the subtopic count. That is always wrong.
+${studyTimelineNote}${examOverrideNote}
 
 STUDENT DATA (live from Framedit):
 Name: ${rawName}
@@ -271,7 +300,7 @@ TONE: Warm and direct like a brilliant senior friend. Use simple English. Use bu
 
 export async function POST(request: Request) {
   try {
-    const { message, studentContext, conversationHistory = [] } = await request.json()
+    const { message, studentContext, conversationHistory = [], studyHours, examOverrides } = await request.json()
 
     if (!message) {
       return NextResponse.json({ error: 'Message required' }, { status: 400 })
@@ -294,7 +323,7 @@ export async function POST(request: Request) {
       semester: { name: '', startDate: '', endDate: '', daysRemaining: 0 },
     }
 
-    const systemPrompt = buildSystemPrompt(ctx)
+    const systemPrompt = buildSystemPrompt(ctx, studyHours, examOverrides)
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const messages: any[] = [

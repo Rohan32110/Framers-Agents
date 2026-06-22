@@ -1,56 +1,49 @@
 export default function FramerAgentLoading() {
   return (
-    <div className="flex flex-col h-screen bg-[#0A0A0F]">
+    <div className="flex flex-col h-screen bg-background">
       {/* Header skeleton */}
-      <div className="flex items-center gap-3 px-4 h-14 border-b border-white/5">
-        <div className="w-8 h-8 rounded-full bg-[#14141E] animate-pulse" />
+      <div className="flex items-center gap-3 px-5 h-14 border-b border-border bg-white">
+        <div className="w-8 h-8 rounded-full bg-muted animate-pulse" />
         <div className="flex flex-col gap-1.5">
-          <div className="w-24 h-3.5 rounded bg-[#14141E] animate-pulse" />
-          <div className="w-36 h-2.5 rounded bg-[#14141E] animate-pulse" />
+          <div className="w-24 h-3.5 rounded bg-muted animate-pulse" />
+          <div className="w-36 h-2.5 rounded bg-muted animate-pulse" />
         </div>
       </div>
 
-      {/* Morning card skeleton */}
-      <div className="mx-4 mt-4 rounded-2xl border border-white/5 bg-[#14141E] p-4 animate-pulse">
-        <div className="flex items-center gap-2 mb-3">
-          <div className="w-5 h-5 rounded-full bg-white/5" />
-          <div className="w-40 h-4 rounded bg-white/5" />
-        </div>
-        <div className="w-56 h-3 rounded bg-white/5 mb-3" />
+      <div className="flex-1 overflow-y-auto p-5 md:p-8 flex flex-col gap-8">
+        {/* Greeting skeleton */}
         <div className="flex flex-col gap-2">
-          <div className="h-10 rounded-xl bg-red-500/5" />
-          <div className="h-10 rounded-xl bg-amber-500/5" />
-          <div className="h-10 rounded-xl bg-blue-500/5" />
+          <div className="w-20 h-3 rounded bg-muted animate-pulse" />
+          <div className="w-64 h-8 rounded-lg bg-muted animate-pulse" />
+          <div className="w-48 h-3.5 rounded bg-muted animate-pulse" />
         </div>
-        <div className="mt-4 h-10 rounded-xl bg-[#6C63FF]/20" />
-      </div>
 
-      {/* Messages skeleton */}
-      <div className="flex-1 px-2 pt-4 space-y-4">
-        <div className="flex items-end gap-2">
-          <div className="w-7 h-7 rounded-full bg-[#14141E] animate-pulse flex-shrink-0" />
-          <div className="w-3/4 h-16 rounded-[18px_18px_18px_4px] bg-[#14141E] animate-pulse" />
+        {/* Snapshot cards skeleton */}
+        <div className="flex gap-3 overflow-hidden">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="shrink-0 w-48 h-28 rounded-2xl bg-muted animate-pulse" />
+          ))}
         </div>
-        <div className="flex justify-end">
-          <div className="w-1/2 h-10 rounded-[18px_18px_4px_18px] bg-[#6C63FF]/20 animate-pulse" />
-        </div>
-        <div className="flex items-end gap-2">
-          <div className="w-7 h-7 rounded-full bg-[#14141E] animate-pulse flex-shrink-0" />
-          <div className="w-2/3 h-12 rounded-[18px_18px_18px_4px] bg-[#14141E] animate-pulse" />
-        </div>
-      </div>
 
-      {/* Quick actions skeleton */}
-      <div className="border-t border-white/5 px-4 py-2 flex gap-2 overflow-hidden">
-        {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="flex-shrink-0 w-28 h-8 rounded-full bg-[#14141E] animate-pulse" />
-        ))}
-      </div>
+        {/* Course grid skeleton */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div key={i} className="h-24 rounded-2xl bg-muted animate-pulse" />
+          ))}
+        </div>
 
-      {/* Input skeleton */}
-      <div className="border-t border-white/5 px-4 py-3 flex gap-2">
-        <div className="flex-1 h-12 rounded-2xl bg-[#14141E] animate-pulse" />
-        <div className="w-11 h-11 rounded-2xl bg-[#6C63FF]/30 animate-pulse" />
+        {/* Timeline skeleton */}
+        <div className="rounded-2xl bg-white border border-border overflow-hidden">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="flex items-center gap-3 px-4 py-3 border-b border-border last:border-0">
+              <div className="w-2 h-2 rounded-full bg-muted animate-pulse" />
+              <div className="flex-1 flex flex-col gap-1.5">
+                <div className="h-3.5 w-48 rounded bg-muted animate-pulse" />
+                <div className="h-2.5 w-32 rounded bg-muted animate-pulse" />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )

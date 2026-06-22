@@ -10,9 +10,12 @@ import type { CourseProgress } from '@/lib/framedit-api'
 interface GraphNode extends d3.SimulationNodeDatum {
   id: string
   label: string
-  type: 'course' | 'chapter' | 'topic'
+  shortLabel: string
+  type: 'course' | 'segment' | 'subtopic'
   courseId: string
-  chapterId?: string
+  segmentId?: string
+  segmentIndex?: number
+  subtopicIndex?: number
   completed?: boolean
   color: string
   radius: number
@@ -21,7 +24,8 @@ interface GraphNode extends d3.SimulationNodeDatum {
 interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
   source: string | GraphNode
   target: string | GraphNode
-  linkType: 'course-chapter' | 'chapter-topic' | 'sequential' | 'prerequisite'
+  linkType: 'course-segment' | 'segment-subtopic' | 'sequential'
+  strength?: number
 }
 
 interface NodeDetail {
@@ -29,94 +33,128 @@ interface NodeDetail {
   connectedTo: GraphNode[]
 }
 
-// ── Course palette ────────────────────────────────────────────────────────────
+// ── Course colour palette ─────────────────────────────────────────────────────
 
 const COURSE_COLORS = [
   '#5B4FE8', '#0EA5E9', '#10B981', '#F59E0B',
   '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6',
+  '#F97316', '#06B6D4', '#84CC16', '#A855F7',
 ]
 
-// ── Build graph data from courses ─────────────────────────────────────────────
+// ── Distribute N topics across exactly 8 segments ────────────────────────────
+// If Framedit already gives us grouped topics (topic.groupIndex or topic.segment),
+// use that. Otherwise distribute evenly. Each course always has exactly 8 segments.
 
-function buildGraphData(courses: CourseProgress[]): { nodes: GraphNode[]; links: GraphLink[] } {
+function distributeInto8Segments(
+  topics: CourseProgress['topics']
+): Array<{ label: string; subtopics: CourseProgress['topics'] }> {
+  const segments: Array<{ label: string; subtopics: CourseProgress['topics'] }> = []
+  const n = topics.length
+
+  if (n === 0) {
+    // No topic data yet — create 8 empty placeholder segments
+    for (let i = 0; i < 8; i++) {
+      segments.push({ label: `Segment ${i + 1}`, subtopics: [] })
+    }
+    return segments
+  }
+
+  // Distribute topics as evenly as possible across 8 segments
+  const perSegment = Math.ceil(n / 8)
+  for (let i = 0; i < 8; i++) {
+    const start = i * perSegment
+    const slice = topics.slice(start, start + perSegment)
+    // Label: "Segment N" — if first subtopic has a recognisable heading, use it
+    const firstTitle = slice[0]?.title ?? ''
+    // Detect if the topic title starts with a number like "1. something"
+    const heading = /^\d+\.?\s+(.+)/.exec(firstTitle)?.[1] ?? firstTitle
+    const label = heading && heading.length > 0 && heading.length < 40
+      ? heading
+      : `Segment ${i + 1}`
+    segments.push({ label, subtopics: slice })
+  }
+  return segments
+}
+
+// ── Build graph data ──────────────────────────────────────────────────────────
+
+function buildGraphData(
+  courses: CourseProgress[],
+  activeCourse: string | null,
+  filter: 'all' | 'incomplete' | 'complete'
+): { nodes: GraphNode[]; links: GraphLink[] } {
   const nodes: GraphNode[] = []
   const links: GraphLink[] = []
 
-  // Group topics into pseudo-chapters (every 4 topics = 1 chapter)
-  courses.forEach((course, ci) => {
-    const color = COURSE_COLORS[ci % COURSE_COLORS.length]
+  const visibleCourses = activeCourse
+    ? courses.filter((c) => c.id === activeCourse)
+    : courses
+
+  visibleCourses.forEach((course, ci) => {
+    const color = COURSE_COLORS[courses.indexOf(course) % COURSE_COLORS.length]
+    const topics = course.topics ?? []
 
     // Course node
     nodes.push({
       id: course.id,
-      label: course.code || course.name,
+      label: course.name,
+      shortLabel: course.code || course.name.slice(0, 8),
       type: 'course',
       courseId: course.id,
       color,
-      radius: 28,
+      radius: 30,
     })
 
-    // Group topics into chapters of ~4
-    const topics = course.topics ?? []
-    const chunkSize = 4
-    const chapters: typeof topics[] = []
-    for (let i = 0; i < topics.length; i += chunkSize) {
-      chapters.push(topics.slice(i, i + chunkSize))
-    }
+    const segments = distributeInto8Segments(topics)
 
-    // If no topics, create a placeholder chapter
-    if (chapters.length === 0) chapters.push([])
-
-    chapters.forEach((chTopics, chi) => {
-      const chapterId = `${course.id}__ch${chi}`
-      const chapterLabel = `Ch ${chi + 1}`
+    segments.forEach((seg, si) => {
+      const segId = `${course.id}__seg${si}`
 
       nodes.push({
-        id: chapterId,
-        label: chapterLabel,
-        type: 'chapter',
+        id: segId,
+        label: seg.label,
+        shortLabel: `S${si + 1}`,
+        type: 'segment',
         courseId: course.id,
-        chapterId,
+        segmentId: segId,
+        segmentIndex: si,
         color,
-        radius: 16,
+        radius: 18,
       })
 
-      links.push({
-        source: course.id,
-        target: chapterId,
-        linkType: 'course-chapter',
-      })
+      links.push({ source: course.id, target: segId, linkType: 'course-segment', strength: 0.5 })
 
-      chTopics.forEach((topic, ti) => {
-        const topicId = `${chapterId}__t${ti}`
-        nodes.push({
-          id: topicId,
-          label: topic.title,
-          type: 'topic',
-          courseId: course.id,
-          chapterId,
-          completed: topic.completed,
-          color,
-          radius: 9,
+      // Sequential links between segments
+      if (si > 0) {
+        links.push({
+          source: `${course.id}__seg${si - 1}`,
+          target: segId,
+          linkType: 'sequential',
+          strength: 0.2,
         })
-        links.push({ source: chapterId, target: topicId, linkType: 'chapter-topic' })
+      }
 
-        // Sequential links between consecutive topics
-        if (ti > 0) {
-          const prevId = `${chapterId}__t${ti - 1}`
-          links.push({ source: prevId, target: topicId, linkType: 'sequential' })
-        }
+      // Subtopics
+      seg.subtopics.forEach((subtopic, ti) => {
+        // Apply completion filter
+        if (filter === 'complete' && !subtopic.completed) return
+        if (filter === 'incomplete' && subtopic.completed) return
 
-        // Prerequisite: infer from topic name similarity
-        if (ti > 0) {
-          const prev = chTopics[ti - 1]
-          const words = topic.title.toLowerCase().split(/\s+/)
-          const prevWords = prev.title.toLowerCase().split(/\s+/)
-          const shared = words.filter((w) => w.length > 4 && prevWords.includes(w))
-          if (shared.length > 0) {
-            links.push({ source: `${chapterId}__t${ti - 1}`, target: topicId, linkType: 'prerequisite' })
-          }
-        }
+        const stId = `${segId}__st${ti}`
+        nodes.push({
+          id: stId,
+          label: subtopic.title,
+          shortLabel: subtopic.title.slice(0, 20),
+          type: 'subtopic',
+          courseId: course.id,
+          segmentId: segId,
+          segmentIndex: si,
+          subtopicIndex: ti,
+          completed: subtopic.completed,
+          color,
+          radius: 8,
+        })
+        links.push({ source: segId, target: stId, linkType: 'segment-subtopic', strength: 0.6 })
       })
     })
   })
@@ -137,21 +175,22 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
   const [detail, setDetail] = useState<NodeDetail | null>(null)
   const [filter, setFilter] = useState<'all' | 'incomplete' | 'complete'>('all')
   const [activeCourse, setActiveCourse] = useState<string | null>(null)
-  const simulationRef = useRef<d3.Simulation<GraphNode, GraphLink> | null>(null)
   const zoomRef = useRef<d3.ZoomBehavior<SVGSVGElement, unknown> | null>(null)
+  const simRef = useRef<d3.Simulation<GraphNode, GraphLink> | null>(null)
 
   const resetZoom = useCallback(() => {
     if (!svgRef.current || !zoomRef.current) return
+    const W = containerRef.current?.clientWidth ?? 900
+    const H = containerRef.current?.clientHeight ?? 600
     d3.select(svgRef.current)
-      .transition()
-      .duration(600)
-      .call(zoomRef.current.transform, d3.zoomIdentity.translate(0, 0).scale(0.85))
+      .transition().duration(600)
+      .call(zoomRef.current.transform, d3.zoomIdentity.translate(W / 2, H / 2).scale(0.7))
   }, [])
 
   useEffect(() => {
     if (!svgRef.current || !containerRef.current || courses.length === 0) return
 
-    const { nodes, links } = buildGraphData(courses)
+    const { nodes, links } = buildGraphData(courses, activeCourse, filter)
     const el = svgRef.current
     const container = containerRef.current
     const W = container.clientWidth || 900
@@ -159,76 +198,77 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
 
     d3.select(el).selectAll('*').remove()
 
-    const svg = d3.select(el)
-      .attr('width', W)
-      .attr('height', H)
+    const svg = d3.select(el).attr('width', W).attr('height', H)
 
-    // Defs: arrowhead markers
+    // Gradient background
     const defs = svg.append('defs')
-    const mkArrow = (id: string, color: string) => {
+    const grad = defs.append('radialGradient').attr('id', 'bg-grad')
+    grad.append('stop').attr('offset', '0%').attr('stop-color', '#F0F0FF').attr('stop-opacity', 0.8)
+    grad.append('stop').attr('offset', '100%').attr('stop-color', '#F7F8FC').attr('stop-opacity', 1)
+    svg.append('rect').attr('width', W).attr('height', H).attr('fill', 'url(#bg-grad)')
+
+    // Arrow markers
+    const mkArrow = (id: string, color: string, opacity = 1) => {
       defs.append('marker')
         .attr('id', id)
         .attr('viewBox', '0 -4 8 8')
         .attr('refX', 8).attr('refY', 0)
-        .attr('markerWidth', 6).attr('markerHeight', 6)
+        .attr('markerWidth', 5).attr('markerHeight', 5)
         .attr('orient', 'auto')
-        .append('path')
-        .attr('d', 'M0,-4L8,0L0,4')
-        .attr('fill', color)
+        .append('path').attr('d', 'M0,-4L8,0L0,4')
+        .attr('fill', color).attr('opacity', opacity)
     }
-    mkArrow('arrow-seq', '#CBD5E1')
-    mkArrow('arrow-prereq', '#A78BFA')
+    mkArrow('arrow-seg', '#CBD5E1', 0.7)
+    mkArrow('arrow-seq', '#C7C4F7', 0.5)
 
+    // Zoom
     const zoom = d3.zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.2, 3])
+      .scaleExtent([0.15, 4])
       .on('zoom', (event) => g.attr('transform', event.transform))
     svg.call(zoom)
     zoomRef.current = zoom
 
     const g = svg.append('g')
 
-    // Filter nodes
-    const visibleNodes = nodes.filter((n) => {
-      if (activeCourse && n.courseId !== activeCourse) return false
-      if (filter === 'incomplete' && n.type === 'topic' && n.completed) return false
-      if (filter === 'complete' && n.type === 'topic' && !n.completed) return false
-      return true
-    })
-    const visibleIds = new Set(visibleNodes.map((n) => n.id))
-    const visibleLinks = links.filter(
-      (l) => visibleIds.has(l.source as string) && visibleIds.has(l.target as string)
-    )
-
-    // Simulation
-    const sim = d3.forceSimulation<GraphNode>(visibleNodes)
-      .force('link', d3.forceLink<GraphNode, GraphLink>(visibleLinks)
+    // Force simulation
+    const sim = d3.forceSimulation<GraphNode>(nodes)
+      .force('link', d3.forceLink<GraphNode, GraphLink>(links)
         .id((d) => d.id)
-        .distance((l) => l.linkType === 'course-chapter' ? 90 : l.linkType === 'chapter-topic' ? 50 : 30)
-        .strength(0.4))
-      .force('charge', d3.forceManyBody().strength((d) => d.type === 'course' ? -600 : d.type === 'chapter' ? -200 : -60))
+        .distance((l) =>
+          l.linkType === 'course-segment' ? 110 :
+          l.linkType === 'segment-subtopic' ? 55 : 75
+        )
+        .strength((l) => l.strength ?? 0.4))
+      .force('charge', d3.forceManyBody().strength((d) =>
+        d.type === 'course' ? -800 :
+        d.type === 'segment' ? -250 : -50
+      ))
       .force('center', d3.forceCenter(W / 2, H / 2))
-      .force('collision', d3.forceCollide<GraphNode>((d) => d.radius + 6))
-    simulationRef.current = sim
+      .force('collision', d3.forceCollide<GraphNode>((d) => d.radius + 8))
+    simRef.current = sim
 
     // Links
     const link = g.append('g').selectAll('line')
-      .data(visibleLinks)
-      .join('line')
-      .attr('stroke', (d) => d.linkType === 'prerequisite' ? '#A78BFA' : '#E2E8F0')
-      .attr('stroke-width', (d) => d.linkType === 'course-chapter' ? 2 : 1)
-      .attr('stroke-dasharray', (d) => d.linkType === 'prerequisite' ? '4,3' : 'none')
+      .data(links).join('line')
+      .attr('stroke', (d) =>
+        d.linkType === 'sequential' ? '#C7C4F7' :
+        d.linkType === 'course-segment' ? '#E2E8F0' : '#EDE9FE')
+      .attr('stroke-width', (d) =>
+        d.linkType === 'course-segment' ? 2 :
+        d.linkType === 'sequential' ? 1.5 : 1)
+      .attr('stroke-dasharray', (d) => d.linkType === 'sequential' ? '5,3' : 'none')
+      .attr('opacity', (d) => d.linkType === 'segment-subtopic' ? 0.5 : 0.8)
       .attr('marker-end', (d) =>
-        d.linkType === 'sequential' ? 'url(#arrow-seq)' :
-        d.linkType === 'prerequisite' ? 'url(#arrow-prereq)' : null)
-      .attr('opacity', 0.7)
+        d.linkType === 'segment-subtopic' ? 'url(#arrow-seg)' :
+        d.linkType === 'sequential' ? 'url(#arrow-seq)' : null)
 
     // Node groups
-    const node = g.append('g').selectAll<SVGGElement, GraphNode>('g')
-      .data(visibleNodes)
-      .join('g')
+    const node = g.append('g')
+      .selectAll<SVGGElement, GraphNode>('g')
+      .data(nodes).join('g')
       .attr('cursor', 'pointer')
       .on('click', (_, d) => {
-        const connected = visibleLinks
+        const connected = links
           .filter((l) => {
             const s = typeof l.source === 'object' ? (l.source as GraphNode).id : l.source
             const t = typeof l.target === 'object' ? (l.target as GraphNode).id : l.target
@@ -238,7 +278,7 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
             const s = typeof l.source === 'object' ? (l.source as GraphNode).id : l.source
             const t = typeof l.target === 'object' ? (l.target as GraphNode).id : l.target
             const otherId = s === d.id ? t : s
-            return visibleNodes.find((n) => n.id === otherId)!
+            return nodes.find((n) => n.id === otherId)!
           })
           .filter(Boolean)
         setDetail({ node: d, connectedTo: connected })
@@ -256,44 +296,49 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
           })
       )
 
-    // Node circles
-    node.append('circle')
-      .attr('r', (d) => d.radius)
-      .attr('fill', (d) => {
-        if (d.type === 'topic') return d.completed ? d.color : '#FFFFFF'
-        if (d.type === 'chapter') return d.color + '22'
-        return d.color
-      })
-      .attr('stroke', (d) => d.color)
-      .attr('stroke-width', (d) => d.type === 'course' ? 0 : 1.5)
-      .attr('filter', (d) => d.type === 'course' ? 'drop-shadow(0 2px 6px rgba(0,0,0,0.12))' : 'none')
+    // ── Course nodes: large filled circles ──────────────────────────────────
+    node.filter((d) => d.type === 'course').each(function (d) {
+      const g2 = d3.select(this)
+      // Glow ring
+      g2.append('circle').attr('r', d.radius + 6)
+        .attr('fill', d.color).attr('opacity', 0.12)
+      // Main circle
+      g2.append('circle').attr('r', d.radius)
+        .attr('fill', d.color)
+        .attr('filter', 'drop-shadow(0 3px 8px rgba(91,79,232,0.25))')
+      // Label
+      g2.append('text')
+        .attr('text-anchor', 'middle').attr('dominant-baseline', 'central')
+        .attr('font-size', '10').attr('font-weight', '700')
+        .attr('fill', '#FFFFFF')
+        .text(d.shortLabel)
+    })
 
-    // Completed checkmark
-    node.filter((d) => d.type === 'topic' && !!d.completed)
-      .append('text')
-      .attr('text-anchor', 'middle')
-      .attr('dominant-baseline', 'central')
-      .attr('font-size', '8')
-      .attr('fill', 'white')
-      .text('✓')
+    // ── Segment nodes: outlined circles ─────────────────────────────────────
+    node.filter((d) => d.type === 'segment').each(function (d) {
+      const g2 = d3.select(this)
+      g2.append('circle').attr('r', d.radius)
+        .attr('fill', d.color + '18').attr('stroke', d.color)
+        .attr('stroke-width', 2)
+      g2.append('text')
+        .attr('text-anchor', 'middle').attr('dominant-baseline', 'central')
+        .attr('font-size', '8').attr('font-weight', '600').attr('fill', d.color)
+        .text(d.shortLabel)
+    })
 
-    // Labels
-    node.filter((d) => d.type !== 'topic')
-      .append('text')
-      .attr('text-anchor', 'middle')
-      .attr('dy', (d) => d.type === 'course' ? 4 : 4)
-      .attr('font-size', (d) => d.type === 'course' ? '11' : '9')
-      .attr('font-weight', (d) => d.type === 'course' ? '700' : '500')
-      .attr('fill', (d) => d.type === 'course' ? '#FFFFFF' : d.color)
-      .text((d) => d.label)
-
-    node.filter((d) => d.type === 'topic')
-      .append('text')
-      .attr('text-anchor', 'middle')
-      .attr('dy', (d) => d.radius + 11)
-      .attr('font-size', '7.5')
-      .attr('fill', '#6B7280')
-      .text((d) => d.label.length > 18 ? d.label.slice(0, 17) + '…' : d.label)
+    // ── Subtopic nodes: small dots ───────────────────────────────────────────
+    node.filter((d) => d.type === 'subtopic').each(function (d) {
+      const g2 = d3.select(this)
+      g2.append('circle').attr('r', d.radius)
+        .attr('fill', d.completed ? d.color : '#FFFFFF')
+        .attr('stroke', d.color).attr('stroke-width', 1.5)
+        .attr('opacity', d.completed ? 1 : 0.85)
+      if (d.completed) {
+        g2.append('text')
+          .attr('text-anchor', 'middle').attr('dominant-baseline', 'central')
+          .attr('font-size', '6').attr('fill', '#FFFFFF').text('✓')
+      }
+    })
 
     sim.on('tick', () => {
       link
@@ -301,116 +346,43 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
         .attr('y1', (d) => (d.source as GraphNode).y!)
         .attr('x2', (d) => (d.target as GraphNode).x!)
         .attr('y2', (d) => (d.target as GraphNode).y!)
-      node.attr('transform', (d) => `translate(${d.x},${d.y})`)
+      node.attr('transform', (d) => `translate(${d.x ?? 0},${d.y ?? 0})`)
     })
 
     // Initial zoom
-    svg.call(zoom.transform, d3.zoomIdentity.translate(W * 0.08, H * 0.08).scale(0.85))
+    svg.call(zoom.transform, d3.zoomIdentity.translate(W / 2, H / 2).scale(activeCourse ? 0.9 : 0.65))
 
     return () => { sim.stop() }
   }, [courses, filter, activeCourse])
 
-  // Search highlight
+  // Search highlight — dim non-matching nodes
   useEffect(() => {
     if (!svgRef.current) return
     d3.select(svgRef.current).selectAll<SVGGElement, GraphNode>('g g')
       .attr('opacity', (d) => {
-        if (!search) return 1
-        return d.label.toLowerCase().includes(search.toLowerCase()) ? 1 : 0.15
+        if (!search.trim()) return 1
+        const term = search.toLowerCase()
+        const hit = d.label.toLowerCase().includes(term) || d.shortLabel.toLowerCase().includes(term)
+        return hit ? 1 : 0.1
       })
   }, [search])
 
-  const uniqueCourses = courses.map((c, i) => ({
+  const courseList = courses.map((c, i) => ({
     id: c.id,
-    name: c.code || c.name,
+    code: c.code,
+    name: c.name,
     color: COURSE_COLORS[i % COURSE_COLORS.length],
     pct: c.progressPercent ?? 0,
+    completed: c.completedTopics ?? 0,
+    total: c.totalTopics ?? 0,
   }))
 
   return (
     <div className="flex h-full overflow-hidden">
-      {/* Left controls */}
-      <aside className="w-56 shrink-0 border-r border-border bg-white flex flex-col gap-4 p-4 overflow-y-auto">
-        <div>
-          <p className="text-xs font-semibold text-foreground uppercase tracking-wide mb-2">Courses</p>
-          <div className="flex flex-col gap-1">
-            <button
-              onClick={() => setActiveCourse(null)}
-              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                !activeCourse ? 'bg-primary/8 text-primary' : 'text-muted-foreground hover:bg-muted'
-              }`}
-            >
-              All courses
-            </button>
-            {uniqueCourses.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => setActiveCourse(activeCourse === c.id ? null : c.id)}
-                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                  activeCourse === c.id ? 'bg-primary/8 text-primary' : 'text-muted-foreground hover:bg-muted'
-                }`}
-              >
-                <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
-                <span className="truncate">{c.name}</span>
-                <span className="ml-auto text-[10px]">{c.pct}%</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <p className="text-xs font-semibold text-foreground uppercase tracking-wide mb-2">Filter</p>
-          <div className="flex flex-col gap-1">
-            {(['all', 'incomplete', 'complete'] as const).map((f) => (
-              <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors text-left ${
-                  filter === f ? 'bg-primary/8 text-primary' : 'text-muted-foreground hover:bg-muted'
-                }`}
-              >
-                {f === 'all' ? 'All topics' : f === 'incomplete' ? 'Incomplete only' : 'Completed only'}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <p className="text-xs font-semibold text-foreground uppercase tracking-wide mb-2">Legend</p>
-          <div className="flex flex-col gap-2 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <div className="w-5 h-5 rounded-full bg-primary" />
-              <span>Course root</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded-full border-2 border-primary bg-primary/10" />
-              <span>Chapter</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full border border-primary bg-white" />
-              <span>Topic (incomplete)</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-primary" />
-              <span>Topic (done)</span>
-            </div>
-            <div className="flex items-center gap-2 mt-1">
-              <div className="w-5 h-0.5 bg-border" />
-              <span>Sequential</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-5 h-0.5 bg-violet-400 border-dashed" style={{borderTop:'1.5px dashed #A78BFA',height:0}} />
-              <span>Prerequisite</span>
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* Canvas */}
-      <div className="flex-1 flex flex-col min-w-0 relative overflow-hidden bg-[#F7F8FC]">
-        {/* Toolbar */}
-        <div className="flex items-center gap-2 px-4 py-3 border-b border-border bg-white">
-          <div className="relative flex-1 max-w-xs">
+      {/* Left sidebar */}
+      <aside className="w-60 shrink-0 border-r border-border bg-white flex flex-col overflow-hidden">
+        <div className="p-4 border-b border-border">
+          <div className="relative">
             <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="text"
@@ -420,45 +392,132 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
               className="w-full pl-8 pr-3 py-1.5 text-sm border border-border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 text-foreground placeholder:text-muted-foreground"
             />
           </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-5">
+          {/* Courses */}
+          <div>
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest mb-2">Courses</p>
+            <div className="flex flex-col gap-0.5">
+              <button
+                onClick={() => setActiveCourse(null)}
+                className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  !activeCourse ? 'bg-primary/8 text-primary' : 'text-muted-foreground hover:bg-muted'
+                }`}
+              >
+                All courses
+                <span className="ml-auto text-[10px] text-muted-foreground">{courses.length}</span>
+              </button>
+              {courseList.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => setActiveCourse(activeCourse === c.id ? null : c.id)}
+                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                    activeCourse === c.id ? 'bg-primary/8 text-primary' : 'text-muted-foreground hover:bg-muted'
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
+                  <span className="truncate flex-1 text-left">{c.code || c.name}</span>
+                  <span className="shrink-0 text-[10px]">{c.pct}%</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Filter */}
+          <div>
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest mb-2">Show subtopics</p>
+            <div className="flex flex-col gap-0.5">
+              {(['all', 'incomplete', 'complete'] as const).map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setFilter(f)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors text-left ${
+                    filter === f ? 'bg-primary/8 text-primary' : 'text-muted-foreground hover:bg-muted'
+                  }`}
+                >
+                  {f === 'all' ? 'All subtopics' : f === 'incomplete' ? 'Incomplete only' : 'Completed only'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Legend */}
+          <div>
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest mb-2">Legend</p>
+            <div className="flex flex-col gap-2 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <div className="w-5 h-5 rounded-full bg-primary shrink-0" />
+                <span>Course</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="w-4 h-4 rounded-full border-2 border-primary bg-primary/10 shrink-0" />
+                <span>Segment (1–8)</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="w-3 h-3 rounded-full border-2 border-primary bg-white shrink-0" />
+                <span>Subtopic (incomplete)</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="w-3 h-3 rounded-full bg-primary shrink-0" />
+                <span>Subtopic (done)</span>
+              </div>
+              <div className="flex items-center gap-2 mt-1 border-t border-border pt-2">
+                <div className="w-5 h-0 border-t-2 border-border shrink-0" />
+                <span>Course → Segment</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="w-5 h-0 border-t-2 border-dashed border-violet-300 shrink-0" />
+                <span>Segment sequence</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Canvas area */}
+      <div className="flex-1 flex flex-col min-w-0 relative overflow-hidden">
+        {/* Toolbar */}
+        <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border bg-white shrink-0">
+          <span className="text-sm font-semibold text-foreground">
+            {activeCourse
+              ? (courses.find((c) => c.id === activeCourse)?.name ?? 'Course')
+              : 'All Courses — Knowledge Graph'}
+          </span>
+          <span className="text-xs text-muted-foreground ml-1">
+            {activeCourse ? '8 segments' : `${courses.length} courses · ${courses.length * 8} segments`}
+          </span>
           <div className="flex items-center gap-1 ml-auto">
             <button
               onClick={() => {
                 if (!svgRef.current || !zoomRef.current) return
-                d3.select(svgRef.current).transition().duration(300)
-                  .call(zoomRef.current.scaleBy, 1.3)
+                d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, 1.3)
               }}
-              className="p-2 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+              className="p-1.5 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
               aria-label="Zoom in"
-            >
-              <ZoomIn size={15} />
-            </button>
+            ><ZoomIn size={14} /></button>
             <button
               onClick={() => {
                 if (!svgRef.current || !zoomRef.current) return
-                d3.select(svgRef.current).transition().duration(300)
-                  .call(zoomRef.current.scaleBy, 0.75)
+                d3.select(svgRef.current).transition().duration(300).call(zoomRef.current.scaleBy, 0.75)
               }}
-              className="p-2 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+              className="p-1.5 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
               aria-label="Zoom out"
-            >
-              <ZoomOut size={15} />
-            </button>
+            ><ZoomOut size={14} /></button>
             <button
               onClick={resetZoom}
-              className="p-2 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
+              className="p-1.5 rounded-lg hover:bg-muted transition-colors text-muted-foreground hover:text-foreground"
               aria-label="Reset zoom"
-            >
-              <Maximize2 size={15} />
-            </button>
+            ><Maximize2 size={14} /></button>
           </div>
         </div>
 
         {/* SVG canvas */}
-        <div ref={containerRef} className="flex-1 relative overflow-hidden">
+        <div ref={containerRef} className="flex-1 relative overflow-hidden bg-[#F7F8FC]">
           <svg ref={svgRef} className="w-full h-full" />
 
           {courses.length === 0 && (
-            <div className="absolute inset-0 flex items-center justify-center">
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="text-center">
                 <BookOpen size={32} className="text-muted-foreground mx-auto mb-3" />
                 <p className="text-foreground font-medium text-sm">No course data yet</p>
@@ -470,38 +529,42 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
 
         {/* Node detail panel */}
         {detail && (
-          <div className="absolute right-4 top-16 w-72 bg-white border border-border rounded-2xl card-shadow-md overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-border">
+          <div className="absolute right-4 top-16 w-80 bg-white border border-border rounded-2xl card-shadow-md overflow-hidden z-10">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-muted/30">
               <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: detail.node.color }} />
+                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: detail.node.color }} />
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {detail.node.type}
+                  {detail.node.type === 'subtopic' ? 'Subtopic' :
+                   detail.node.type === 'segment' ? 'Segment' : 'Course'}
                 </span>
               </div>
-              <button onClick={() => setDetail(null)} className="text-muted-foreground hover:text-foreground transition-colors">
+              <button onClick={() => setDetail(null)} className="text-muted-foreground hover:text-foreground transition-colors p-0.5">
                 <X size={14} />
               </button>
             </div>
             <div className="p-4">
-              <p className="text-foreground font-semibold text-sm mb-1">{detail.node.label}</p>
-              {detail.node.type === 'topic' && (
+              <p className="text-foreground font-semibold text-sm mb-2 text-pretty">{detail.node.label}</p>
+              {detail.node.type === 'subtopic' && (
                 <span className={`inline-flex items-center text-xs font-medium px-2 py-0.5 rounded-full mb-3 ${
-                  detail.node.completed
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-amber-50 text-amber-700'
+                  detail.node.completed ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
                 }`}>
-                  {detail.node.completed ? 'Completed' : 'Incomplete'}
+                  {detail.node.completed ? 'Completed' : 'Not yet completed'}
                 </span>
               )}
+              {detail.node.type === 'segment' && (
+                <p className="text-xs text-muted-foreground mb-3">
+                  Segment {(detail.node.segmentIndex ?? 0) + 1} of 8
+                </p>
+              )}
               {detail.connectedTo.length > 0 && (
-                <div className="mt-3">
-                  <p className="text-xs font-medium text-muted-foreground mb-2">Connected to</p>
-                  <ul className="flex flex-col gap-1">
-                    {detail.connectedTo.slice(0, 6).map((n) => (
-                      <li key={n.id} className="flex items-center gap-2 text-xs text-foreground">
-                        <ChevronRight size={11} className="text-muted-foreground shrink-0" />
-                        <span className="truncate">{n.label}</span>
-                        <span className="ml-auto shrink-0 text-[10px] text-muted-foreground capitalize">{n.type}</span>
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground mb-2">Connected nodes</p>
+                  <ul className="flex flex-col gap-1 max-h-48 overflow-y-auto">
+                    {detail.connectedTo.slice(0, 10).map((n) => (
+                      <li key={n.id} className="flex items-center gap-2 text-xs text-foreground py-0.5">
+                        <ChevronRight size={10} className="text-muted-foreground shrink-0" />
+                        <span className="truncate flex-1">{n.label}</span>
+                        <span className="shrink-0 text-[10px] text-muted-foreground capitalize">{n.type}</span>
                       </li>
                     ))}
                   </ul>

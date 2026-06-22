@@ -33,6 +33,8 @@ interface AgentChatProps {
   initialContext: StudentContext | null
   loading?: boolean
   initialPrompt?: string
+  studyHours?: number
+  examOverrides?: Array<{ courseCode: string; date: string }>
 }
 
 // ── Quick actions ─────────────────────────────────────────────────────────────
@@ -229,7 +231,7 @@ function AssistantMessage({
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function AgentChat({ initialContext, loading = false, initialPrompt }: AgentChatProps) {
+export function AgentChat({ initialContext, loading = false, initialPrompt, studyHours, examOverrides }: AgentChatProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -297,6 +299,8 @@ export function AgentChat({ initialContext, loading = false, initialPrompt }: Ag
               role: m.role,
               content: m.content,
             })),
+            studyHours: studyHours ?? null,
+            examOverrides: examOverrides ?? [],
           }),
         })
 
