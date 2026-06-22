@@ -32,19 +32,25 @@ function SnapshotCard({
   label: string; title: string; sub: string; variant?: 'purple' | 'red' | 'amber' | 'green'
 }) {
   const colors: Record<string, string> = {
-    purple: 'border-[#6C63FF]/30 bg-[#6C63FF]/10',
-    red: 'border-red-500/30 bg-red-500/10',
-    amber: 'border-amber-500/30 bg-amber-500/10',
-    green: 'border-emerald-500/30 bg-emerald-500/10',
+    purple: 'border-primary/20 bg-white',
+    red: 'border-red-200 bg-white',
+    amber: 'border-amber-200 bg-white',
+    green: 'border-emerald-200 bg-white',
   }
   const labelColors: Record<string, string> = {
-    purple: 'text-[#9F99FF]', red: 'text-red-400', amber: 'text-amber-400', green: 'text-emerald-400',
+    purple: 'text-primary', red: 'text-red-600', amber: 'text-amber-600', green: 'text-emerald-600',
+  }
+  const dotColors: Record<string, string> = {
+    purple: 'bg-primary', red: 'bg-red-500', amber: 'bg-amber-500', green: 'bg-emerald-500',
   }
   return (
-    <div className={`shrink-0 w-48 rounded-2xl border p-4 flex flex-col gap-2 ${colors[variant]}`}>
-      <p className={`text-xs font-medium uppercase tracking-wide ${labelColors[variant]}`}>{label}</p>
-      <p className="text-white font-semibold text-sm leading-snug line-clamp-2">{title}</p>
-      <p className="text-[#8B8BA0] text-xs">{sub}</p>
+    <div className={`shrink-0 w-48 rounded-2xl border p-4 flex flex-col gap-2 card-shadow ${colors[variant]}`}>
+      <div className="flex items-center gap-1.5">
+        <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColors[variant]}`} />
+        <p className={`text-xs font-semibold uppercase tracking-wide ${labelColors[variant]}`}>{label}</p>
+      </div>
+      <p className="text-foreground font-semibold text-sm leading-snug line-clamp-2">{title}</p>
+      <p className="text-muted-foreground text-xs">{sub}</p>
     </div>
   )
 }
@@ -63,7 +69,7 @@ function CourseCard({ course }: { course: CourseProgress }) {
 
   return (
     <div
-      className="bg-[#1A1A2E] border border-white/8 rounded-2xl p-4 cursor-pointer hover:border-white/15 transition-colors"
+      className="bg-white border border-border rounded-2xl p-4 cursor-pointer hover:border-primary/30 transition-colors card-shadow"
       onClick={() => setExpanded((v) => !v)}
       role="button"
       aria-expanded={expanded}
@@ -71,7 +77,7 @@ function CourseCard({ course }: { course: CourseProgress }) {
       <div className="flex items-center gap-3">
         <div className="shrink-0">
           <svg width="68" height="68" viewBox="0 0 68 68" aria-hidden="true">
-            <circle cx="34" cy="34" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
+            <circle cx="34" cy="34" r={r} fill="none" stroke="#E5E7EB" strokeWidth="5" />
             <circle
               cx="34" cy="34" r={r} fill="none"
               stroke={color} strokeWidth="5"
@@ -79,23 +85,23 @@ function CourseCard({ course }: { course: CourseProgress }) {
               strokeLinecap="round"
               transform="rotate(-90 34 34)"
             />
-            <text x="34" y="38" textAnchor="middle" fill="white" fontSize="12" fontWeight="600">{pct}%</text>
+            <text x="34" y="38" textAnchor="middle" fill="#111827" fontSize="12" fontWeight="600">{pct}%</text>
           </svg>
         </div>
         <div className="min-w-0">
-          <p className="text-white text-sm font-semibold truncate">{course.name}</p>
-          <p className="text-[#8B8BA0] text-xs mt-0.5">{course.code}</p>
-          <p className="text-[#8B8BA0] text-xs mt-1">{course.completedTopics}/{course.totalTopics} topics</p>
+          <p className="text-foreground text-sm font-semibold truncate">{course.name}</p>
+          <p className="text-muted-foreground text-xs mt-0.5">{course.code}</p>
+          <p className="text-muted-foreground text-xs mt-1">{course.completedTopics}/{course.totalTopics} topics</p>
         </div>
       </div>
       {expanded && course.topics && course.topics.length > 0 && (
-        <ul className="mt-3 border-t border-white/5 pt-3 flex flex-col gap-1.5">
+        <ul className="mt-3 border-t border-border pt-3 flex flex-col gap-1.5">
           {course.topics.map((t) => (
             <li key={t.id} className="flex items-center gap-2 text-xs">
-              <span className={t.completed ? 'text-emerald-400' : 'text-[#8B8BA0]'}>
+              <span className={t.completed ? 'text-emerald-600' : 'text-muted-foreground'}>
                 {t.completed ? '✓' : '○'}
               </span>
-              <span className={t.completed ? 'text-[#8B8BA0] line-through' : 'text-white'}>{t.title}</span>
+              <span className={t.completed ? 'text-muted-foreground line-through' : 'text-foreground'}>{t.title}</span>
             </li>
           ))}
         </ul>
@@ -111,21 +117,21 @@ function TimelineItem({ event }: { event: UpcomingEvent }) {
   const dotColor =
     event.eventType === 'exam' ? '#EF4444' :
     event.eventType === 'ct' ? '#F97316' :
-    event.eventType === 'assignment' ? '#3B82F6' : '#8B8BA0'
+    event.eventType === 'assignment' ? '#3B82F6' : '#10B981'
 
   return (
-    <div className="flex items-start gap-3 py-3 border-b border-white/5 last:border-0">
+    <div className="flex items-start gap-3 py-3 border-b border-border last:border-0">
       <div className="shrink-0 mt-1.5 w-2 h-2 rounded-full" style={{ backgroundColor: dotColor }} aria-hidden="true" />
       <div className="flex-1 min-w-0">
-        <p className="text-white text-sm">{event.description}</p>
-        <p className="text-[#8B8BA0] text-xs mt-0.5">
+        <p className="text-foreground text-sm">{event.description}</p>
+        <p className="text-muted-foreground text-xs mt-0.5">
           {new Date(event.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
           {' · '}
           {event.daysUntil === 0 ? 'Today' : event.daysUntil === 1 ? 'Tomorrow' : `in ${event.daysUntil} days`}
         </p>
       </div>
       {urgent && (
-        <span className="shrink-0 text-[10px] font-bold text-red-400 border border-red-400/40 rounded px-1.5 py-0.5 uppercase">
+        <span className="shrink-0 text-[10px] font-bold text-red-600 bg-red-50 border border-red-200 rounded px-1.5 py-0.5 uppercase">
           Urgent
         </span>
       )}
@@ -152,17 +158,17 @@ function CrunchWeekBanner({ events }: { events: UpcomingEvent[] }) {
   if (crunch.length < 2 || dismissed) return null
 
   return (
-    <div className="flex items-start gap-3 px-4 py-3 rounded-xl border border-amber-500/25 bg-amber-500/8">
-      <Zap size={15} className="text-amber-400 shrink-0 mt-0.5" />
+    <div className="flex items-start gap-3 px-4 py-3 rounded-xl border border-amber-200 bg-amber-50">
+      <Zap size={15} className="text-amber-600 shrink-0 mt-0.5" />
       <div className="flex-1 min-w-0">
-        <p className="text-amber-300 text-sm font-medium">Heavy week ahead</p>
-        <p className="text-amber-300/70 text-xs mt-0.5">
+        <p className="text-amber-900 text-sm font-medium">Heavy week ahead</p>
+        <p className="text-amber-700 text-xs mt-0.5">
           {crunch.map((e) => e.description).join(' + ')} — all within a few days of each other. Start preparing now.
         </p>
       </div>
       <button
         onClick={() => setDismissed(true)}
-        className="text-amber-400/60 hover:text-amber-400 transition-colors text-xs shrink-0"
+        className="text-amber-500 hover:text-amber-700 transition-colors text-xs shrink-0"
         aria-label="Dismiss"
       >
         ✕
@@ -238,7 +244,7 @@ function SmartStudyPlan({ ctx }: { ctx: NonNullable<ReturnType<typeof useStudent
       {mode === 'loading' && (
         <div className="flex flex-col gap-2">
           {[...Array(3)].map((_, i) => (
-            <div key={i} className="h-12 bg-[#1A1A2E] rounded-xl animate-pulse" />
+            <div key={i} className="h-12 bg-muted rounded-xl animate-pulse" />
           ))}
         </div>
       )}
@@ -246,7 +252,7 @@ function SmartStudyPlan({ ctx }: { ctx: NonNullable<ReturnType<typeof useStudent
         <StudyPlanBlock blocks={blocks} storageKey={`study-plan-${new Date().toDateString()}`} />
       )}
       {mode === 'text' && (
-        <div className="bg-[#1A1A2E] border border-[#6C63FF]/20 rounded-2xl p-5 text-sm text-[#D0D0E8] leading-relaxed">
+        <div className="bg-white border border-primary/15 rounded-2xl p-5 text-sm text-foreground leading-relaxed card-shadow">
           <ReactMarkdown>{textPlan ?? ''}</ReactMarkdown>
         </div>
       )}
@@ -260,17 +266,17 @@ function DashboardSkeleton() {
   return (
     <div className="p-5 md:p-8 flex flex-col gap-8">
       <div className="flex flex-col gap-2">
-        <div className="h-8 w-56 bg-[#1A1A2E] rounded-lg animate-pulse" />
-        <div className="h-4 w-80 bg-[#1A1A2E] rounded animate-pulse" />
+        <div className="h-8 w-56 bg-muted rounded-lg animate-pulse" />
+        <div className="h-4 w-80 bg-muted rounded animate-pulse" />
       </div>
       <div className="flex gap-3 overflow-hidden">
         {[...Array(3)].map((_, i) => (
-          <div key={i} className="shrink-0 w-48 h-28 bg-[#1A1A2E] rounded-2xl animate-pulse" />
+          <div key={i} className="shrink-0 w-48 h-28 bg-muted rounded-2xl animate-pulse" />
         ))}
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {[...Array(4)].map((_, i) => (
-          <div key={i} className="h-24 bg-[#1A1A2E] rounded-2xl animate-pulse" />
+          <div key={i} className="h-24 bg-muted rounded-2xl animate-pulse" />
         ))}
       </div>
     </div>
@@ -286,7 +292,7 @@ export default function FramerAgentHomePage() {
   const { ctx, loading, error, retry } = useStudentData()
   const greet = useGreeting()
 
-  if (!mounted) return <div className="min-h-screen bg-[#0A0A0F]" />
+  if (!mounted) return <div className="min-h-screen bg-background" />
 
   const firstName =
     ctx?.student?.fullName?.split(' ')[0] ??
@@ -299,11 +305,11 @@ export default function FramerAgentHomePage() {
 
       {error && !loading && (
         <div className="flex flex-col items-center justify-center h-full gap-4 p-8 text-center min-h-[60vh]">
-          <AlertCircle className="text-red-400 w-8 h-8" />
-          <p className="text-[#8B8BA0] text-sm max-w-sm">{error}</p>
+          <AlertCircle className="text-destructive w-8 h-8" />
+          <p className="text-muted-foreground text-sm max-w-sm">{error}</p>
           <button
             onClick={retry}
-            className="text-sm text-white bg-[#6C63FF] hover:bg-[#5A52E0] px-5 py-2.5 rounded-lg transition-colors"
+            className="text-sm text-primary-foreground bg-primary hover:bg-primary/90 px-5 py-2.5 rounded-lg transition-colors"
           >
             Retry
           </button>
@@ -316,13 +322,13 @@ export default function FramerAgentHomePage() {
           {/* A — Greeting header */}
           <header>
             <div className="flex items-center gap-2 mb-2">
-              <Sparkles size={14} className="text-[#6C63FF]" />
-              <span className="text-[#8B8BA0] text-xs tracking-wide uppercase">Framer Agent</span>
+              <Sparkles size={14} className="text-primary" />
+              <span className="text-muted-foreground text-xs tracking-wide uppercase font-medium">Framer Agent</span>
             </div>
-            <h1 className="text-2xl md:text-3xl font-bold text-white tracking-tight">
+            <h1 className="text-2xl md:text-3xl font-bold text-foreground tracking-tight text-balance">
               {greet}, {firstName}
             </h1>
-            <p className="text-[#8B8BA0] text-sm mt-1.5">
+            <p className="text-muted-foreground text-sm mt-1.5">
               {ctx.student.department}
               {ctx.student.semester != null && ` · Semester ${ctx.student.semester}`}
               {ctx.semester?.daysRemaining != null && ` · ${ctx.semester.daysRemaining} days left`}
@@ -339,7 +345,7 @@ export default function FramerAgentHomePage() {
 
           {/* D — Today's snapshot */}
           <section>
-            <h2 className="text-white font-semibold text-base mb-4">Today&apos;s Snapshot</h2>
+            <h2 className="text-foreground font-semibold text-base mb-4">Today&apos;s Snapshot</h2>
             <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
               {(() => {
                 const events = ctx.upcomingEvents ?? []
@@ -389,7 +395,7 @@ export default function FramerAgentHomePage() {
           {/* G — Course progress grid */}
           {ctx.courses && ctx.courses.length > 0 && (
             <section>
-              <h2 className="text-white font-semibold text-base mb-4">Your Courses</h2>
+              <h2 className="text-foreground font-semibold text-base mb-4">Your Courses</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {ctx.courses.map((course) => (
                   <CourseCard key={course.id} course={course} />
@@ -401,8 +407,8 @@ export default function FramerAgentHomePage() {
           {/* H — Upcoming timeline */}
           {ctx.upcomingEvents && ctx.upcomingEvents.length > 0 && (
             <section>
-              <h2 className="text-white font-semibold text-base mb-4">What&apos;s coming up</h2>
-              <div className="bg-[#1A1A2E] border border-white/8 rounded-2xl px-4">
+              <h2 className="text-foreground font-semibold text-base mb-4">What&apos;s coming up</h2>
+              <div className="bg-white border border-border rounded-2xl px-4 card-shadow">
                 {[...ctx.upcomingEvents]
                   .sort((a, b) => a.daysUntil - b.daysUntil)
                   .slice(0, 8)

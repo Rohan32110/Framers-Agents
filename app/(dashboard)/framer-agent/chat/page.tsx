@@ -14,7 +14,7 @@ export default function ChatPage() {
   const searchParams = useSearchParams()
   const initialPrompt = searchParams.get('prompt') ?? undefined
 
-  if (!mounted) return <div className="min-h-screen bg-[#0A0A0F]" />
+  if (!mounted) return <div className="min-h-screen bg-background" />
 
   return (
     <AppShell>

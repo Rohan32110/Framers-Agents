@@ -81,14 +81,14 @@ function stripStructured(content: string): string {
 function TypingIndicator() {
   return (
     <div className="flex items-center gap-3 px-1 py-2">
-      <div className="w-7 h-7 rounded-full bg-[#6C63FF]/20 flex items-center justify-center shrink-0">
-        <Sparkles size={13} className="text-[#9F99FF]" />
+      <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+        <Sparkles size={13} className="text-primary" />
       </div>
       <div className="flex gap-1 items-center">
         {[0, 1, 2].map((i) => (
           <span
             key={i}
-            className="w-1.5 h-1.5 rounded-full bg-[#8B8BA0] animate-bounce"
+            className="w-1.5 h-1.5 rounded-full bg-muted-foreground animate-bounce"
             style={{ animationDelay: `${i * 120}ms` }}
           />
         ))}
@@ -130,7 +130,7 @@ function QuizPickerFlow({
 }) {
   return (
     <div className="px-1">
-      <p className="text-[#8B8BA0] text-xs mb-3">Pick a course to be quizzed on:</p>
+      <p className="text-muted-foreground text-xs mb-3">Pick a course to be quizzed on:</p>
       <div className="flex flex-col gap-2">
         {(ctx.courses ?? []).map((c) => (
           <button
@@ -140,13 +140,13 @@ function QuizPickerFlow({
                 `Quiz me on ${c.name} (${c.code}). Generate 5 questions from the incomplete topics. Output as structured JSON: {"type":"quiz","questions":[{"q":"...","a":"...","topic":"..."}]}`
               )
             }
-            className="flex items-center justify-between px-4 py-3 rounded-xl bg-[#1A1A2E] border border-white/8 hover:border-[#6C63FF]/40 hover:bg-[#6C63FF]/5 transition-colors text-left"
+            className="flex items-center justify-between px-4 py-3 rounded-xl bg-white border border-border hover:border-primary/40 hover:bg-primary/3 transition-colors text-left card-shadow"
           >
             <div>
-              <p className="text-white text-sm font-medium">{c.name}</p>
-              <p className="text-[#8B8BA0] text-xs">{c.code}</p>
+              <p className="text-foreground text-sm font-medium">{c.name}</p>
+              <p className="text-muted-foreground text-xs">{c.code}</p>
             </div>
-            <span className="text-[#8B8BA0] text-xs">
+            <span className="text-muted-foreground text-xs">
               {c.progressPercent ?? 0}% done
             </span>
           </button>
@@ -171,22 +171,22 @@ function AssistantMessage({
 
   return (
     <div className="flex gap-3 justify-start">
-      <div className="shrink-0 w-7 h-7 rounded-full bg-[#6C63FF]/20 flex items-center justify-center mt-0.5">
-        <Sparkles size={13} className="text-[#9F99FF]" />
+      <div className="shrink-0 w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center mt-0.5">
+        <Sparkles size={13} className="text-primary" />
       </div>
       <div className="max-w-[85%] flex flex-col gap-2">
         {textContent && (
-          <div className="bg-[#1A1A2E] text-[#E0E0F0] rounded-2xl rounded-bl-sm px-4 py-3 text-sm leading-relaxed">
-            <div className="prose-sm prose-invert max-w-none">
+          <div className="bg-white text-foreground rounded-2xl rounded-bl-sm px-4 py-3 text-sm leading-relaxed border border-border card-shadow">
+            <div className="prose-sm max-w-none">
               <ReactMarkdown
                 components={{
-                  p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
-                  strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
+                  p: ({ children }) => <p className="mb-2 last:mb-0 text-foreground">{children}</p>,
+                  strong: ({ children }) => <strong className="font-semibold text-foreground">{children}</strong>,
                   ul: ({ children }) => <ul className="list-none space-y-1 my-2">{children}</ul>,
                   li: ({ children }) => (
                     <li className="flex items-start gap-2">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#6C63FF] mt-2 shrink-0" />
-                      <span>{children}</span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-primary mt-2 shrink-0" />
+                      <span className="text-foreground">{children}</span>
                     </li>
                   ),
                 }}
@@ -194,7 +194,7 @@ function AssistantMessage({
                 {textContent}
               </ReactMarkdown>
             </div>
-            <p className="text-[10px] text-[#8B8BA0] mt-1.5">
+            <p className="text-[10px] text-muted-foreground mt-1.5">
               {message.timestamp.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
             </p>
           </div>
@@ -369,24 +369,24 @@ export function AgentChat({ initialContext, loading = false, initialPrompt }: Ag
   if (loading) {
     return (
       <div className="flex flex-col h-full items-center justify-center gap-3">
-        <div className="w-8 h-8 rounded-full bg-[#6C63FF]/20 flex items-center justify-center">
-          <Sparkles size={15} className="text-[#9F99FF] animate-pulse" />
+        <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
+          <Sparkles size={15} className="text-primary animate-pulse" />
         </div>
-        <p className="text-[#8B8BA0] text-sm">Loading your data...</p>
+        <p className="text-muted-foreground text-sm">Loading your data...</p>
       </div>
     )
   }
 
   return (
-    <div className="flex flex-col h-full bg-[#0A0A0F]" style={{ height: 'calc(100vh - 0px)' }}>
+    <div className="flex flex-col h-full bg-background">
       {/* Messages scroll area */}
       <div className="flex-1 overflow-y-auto px-4 py-5 flex flex-col gap-4">
         {messages.map((msg) =>
           msg.role === 'user' ? (
             <div key={msg.id} className="flex gap-3 justify-end">
-              <div className="max-w-[80%] bg-[#6C63FF] text-white rounded-2xl rounded-br-sm px-4 py-3 text-sm leading-relaxed">
+              <div className="max-w-[80%] bg-primary text-primary-foreground rounded-2xl rounded-br-sm px-4 py-3 text-sm leading-relaxed">
                 <p>{msg.content}</p>
-                <p className="text-[10px] text-white/50 mt-1.5">
+                <p className="text-[10px] text-primary-foreground/60 mt-1.5">
                   {msg.timestamp.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
                 </p>
               </div>
@@ -415,8 +415,8 @@ export function AgentChat({ initialContext, loading = false, initialPrompt }: Ag
       </div>
 
       {/* Quick actions */}
-      <div className="px-4 py-2 shrink-0">
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+      <div className="px-4 py-2 shrink-0 bg-background border-t border-border">
+        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1 pt-1">
           {QUICK_ACTIONS.map((action) => (
             <button
               key={action.label}
@@ -428,7 +428,7 @@ export function AgentChat({ initialContext, loading = false, initialPrompt }: Ag
                 }
               }}
               disabled={isLoading}
-              className="shrink-0 text-xs text-[#8B8BA0] border border-white/10 rounded-full px-3 py-1.5 hover:border-[#6C63FF]/50 hover:text-white transition-colors disabled:opacity-40 whitespace-nowrap"
+              className="shrink-0 text-xs text-muted-foreground border border-border rounded-full px-3 py-1.5 hover:border-primary/40 hover:text-primary hover:bg-primary/5 transition-colors disabled:opacity-40 whitespace-nowrap bg-white"
             >
               {action.label}
             </button>
@@ -437,8 +437,8 @@ export function AgentChat({ initialContext, loading = false, initialPrompt }: Ag
       </div>
 
       {/* Input */}
-      <div className="px-4 pb-6 pt-2 shrink-0">
-        <div className="flex items-end gap-3 bg-[#1A1A2E] rounded-2xl border border-white/8 px-4 py-3 focus-within:border-[#6C63FF]/50 transition-colors">
+      <div className="px-4 pb-6 pt-3 shrink-0 bg-background">
+        <div className="flex items-end gap-3 bg-white rounded-2xl border border-border px-4 py-3 focus-within:border-primary/50 focus-within:shadow-sm transition-all card-shadow">
           <textarea
             ref={textareaRef}
             value={input}
@@ -451,18 +451,18 @@ export function AgentChat({ initialContext, loading = false, initialPrompt }: Ag
             placeholder="Ask Framer anything..."
             rows={1}
             disabled={isLoading}
-            className="flex-1 bg-transparent text-sm text-white placeholder:text-[#8B8BA0] resize-none outline-none max-h-32 disabled:opacity-50 leading-relaxed"
+            className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none max-h-32 disabled:opacity-50 leading-relaxed"
           />
           <button
             onClick={() => sendMessage(input)}
             disabled={!input.trim() || isLoading}
-            className="w-8 h-8 rounded-xl bg-[#6C63FF] flex items-center justify-center shrink-0 disabled:opacity-30 hover:bg-[#5A52E8] transition-colors"
+            className="w-8 h-8 rounded-xl bg-primary flex items-center justify-center shrink-0 disabled:opacity-30 hover:bg-primary/90 transition-colors"
             aria-label="Send message"
           >
-            <ArrowUp className="w-4 h-4 text-white" />
+            <ArrowUp className="w-4 h-4 text-primary-foreground" />
           </button>
         </div>
-        <p className="text-[11px] text-[#8B8BA0]/60 text-center mt-2">
+        <p className="text-[11px] text-muted-foreground/60 text-center mt-2">
           Framer knows your IIUC syllabus and schedule
         </p>
       </div>

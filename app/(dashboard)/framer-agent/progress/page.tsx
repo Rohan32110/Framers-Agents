@@ -10,7 +10,7 @@ import type { CourseProgress } from '@/lib/framedit-api'
 function ProgressBar({ pct }: { pct: number }) {
   const color = pct >= 70 ? '#10B981' : pct >= 30 ? '#F59E0B' : '#EF4444'
   return (
-    <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
+    <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
       <div
         className="h-full rounded-full transition-all duration-700"
         style={{ width: `${pct}%`, backgroundColor: color }}
@@ -60,19 +60,19 @@ function CourseDetailCard({
   const color = pct >= 70 ? 'text-emerald-400' : pct >= 30 ? 'text-amber-400' : 'text-red-400'
 
   return (
-    <div className="bg-[#1A1A2E] border border-white/8 rounded-2xl overflow-hidden">
+    <div className="bg-white border border-border rounded-2xl overflow-hidden card-shadow">
       <button
-        className="w-full flex items-start gap-4 p-5 text-left hover:bg-white/2 transition-colors"
+        className="w-full flex items-start gap-4 p-5 text-left hover:bg-muted/30 transition-colors"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
       >
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <p className="text-white font-semibold text-sm truncate">{course.name}</p>
+            <p className="text-foreground font-semibold text-sm truncate">{course.name}</p>
             <span className={`text-sm font-bold shrink-0 ${color}`}>{pct}%</span>
           </div>
           <div className="flex items-center justify-between mb-3">
-            <p className="text-[#8B8BA0] text-xs">
+            <p className="text-muted-foreground text-xs">
               {course.code}
               {course.teacher && ` · ${course.teacher}`}
               {course.credits && ` · ${course.credits} credits`}
@@ -80,19 +80,19 @@ function CourseDetailCard({
             <TrendIndicator pct={pct} />
           </div>
           <ProgressBar pct={pct} />
-          <p className="text-[#8B8BA0] text-xs mt-2">
+          <p className="text-muted-foreground text-xs mt-2">
             {course.completedTopics}/{course.totalTopics} topics complete
             {remaining > 0 && ` · ${remaining} left`}
           </p>
         </div>
-        <div className="shrink-0 mt-1 text-[#8B8BA0]">
+        <div className="shrink-0 mt-1 text-muted-foreground">
           {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
         </div>
       </button>
 
       {open && course.topics && course.topics.length > 0 && (
-        <div className="border-t border-white/5 px-5 pb-4 pt-3">
-          <p className="text-[#8B8BA0] text-xs uppercase tracking-wide mb-3">Topics — tap incomplete to explain</p>
+        <div className="border-t border-border px-5 pb-4 pt-3 bg-muted/20">
+          <p className="text-muted-foreground text-xs uppercase tracking-wide mb-3 font-medium">Topics — tap incomplete to explain</p>
           <ul className="flex flex-col gap-2">
             {course.topics.map((t) => (
               <li key={t.id}>
@@ -102,24 +102,24 @@ function CourseDetailCard({
                   className={`w-full flex items-center gap-3 text-left rounded-xl px-3 py-2 transition-colors ${
                     t.completed
                       ? 'cursor-default'
-                      : 'hover:bg-[#6C63FF]/8 hover:border-[#6C63FF]/20 border border-transparent'
+                      : 'hover:bg-primary/5 hover:border-primary/20 border border-transparent'
                   }`}
                   aria-label={t.completed ? t.title : `Explain ${t.title}`}
                 >
                   <span
                     className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 text-[10px] ${
                       t.completed
-                        ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
-                        : 'border-white/15 text-transparent'
+                        ? 'bg-emerald-100 border-emerald-300 text-emerald-700'
+                        : 'border-border text-transparent'
                     }`}
                   >
                     {t.completed ? '✓' : ''}
                   </span>
-                  <span className={`text-sm flex-1 ${t.completed ? 'text-[#8B8BA0] line-through' : 'text-white'}`}>
+                  <span className={`text-sm flex-1 ${t.completed ? 'text-muted-foreground line-through' : 'text-foreground'}`}>
                     {t.title}
                   </span>
                   {!t.completed && (
-                    <ArrowRight size={12} className="text-[#6C63FF]/50 shrink-0" />
+                    <ArrowRight size={12} className="text-primary/50 shrink-0" />
                   )}
                 </button>
               </li>
@@ -134,9 +134,9 @@ function CourseDetailCard({
 function ProgressSkeleton() {
   return (
     <div className="p-5 md:p-8 flex flex-col gap-4">
-      <div className="h-7 w-40 bg-[#1A1A2E] rounded-lg animate-pulse mb-4" />
+      <div className="h-7 w-40 bg-muted rounded-lg animate-pulse mb-4" />
       {[...Array(5)].map((_, i) => (
-        <div key={i} className="h-28 bg-[#1A1A2E] rounded-2xl animate-pulse" />
+        <div key={i} className="h-28 bg-muted rounded-2xl animate-pulse" />
       ))}
     </div>
   )
