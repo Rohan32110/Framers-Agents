@@ -1,7 +1,7 @@
 import { db } from '@/lib/db'
 import { studentCache, automationLog } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
+import { isAuthorizedCron } from '@/lib/cron-auth'
 
 /**
  * Midnight Framedit sync cron.
@@ -15,8 +15,7 @@ import { NextResponse } from 'next/server'
  * For production: store refresh tokens and use them here directly.
  */
 export async function GET(request: Request) {
-  const cronSecret = request.headers.get('x-cron-secret')
-  if (cronSecret !== process.env.CRON_SECRET) {
+  if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 

@@ -2,7 +2,8 @@ import { db } from '@/lib/db'
 import { studySettings, studentCache, automationLog } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
-import type { StudentContext } from '@/lib/framedit-api'
+import { asStudentContext, daysUntilDate, firstNameOf } from '@/lib/utils'
+import { isAuthorizedCron } from '@/lib/cron-auth'
 
 /**
  * Google Calendar Auto-Sync Cron
@@ -40,6 +41,7 @@ async function refreshGoogleToken(tokens: GoogleTokens): Promise<string> {
   })
   if (!res.ok) throw new Error('Token refresh failed')
   const data = await res.json()
+  if (!data.access_token) throw new Error('No access_token in refresh response')
   return data.access_token as string
 }
 
@@ -73,8 +75,7 @@ async function createCalendarEvent(accessToken: string, event: {
 }
 
 export async function GET(request: Request) {
-  const cronSecret = request.headers.get('x-cron-secret')
-  if (cronSecret !== process.env.CRON_SECRET) {
+  if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
@@ -103,15 +104,18 @@ export async function GET(request: Request) {
 
       if (cacheRows.length === 0) throw new Error('No cached context')
 
-      const ctx = cacheRows[0].contextJson as unknown as StudentContext
-      const firstName = (ctx.student?.fullName ?? ctx.student?.name ?? 'Student').split(' ')[0]
+      const ctx = asStudentContext(cacheRows[0].contextJson)
+      const firstName = firstNameOf(ctx.student)
 
       // Refresh access token if needed
       const accessToken = await refreshGoogleToken(tokens)
 
       const studyHours = parseFloat(user.studyHoursPerDay as string) || 1.0
       const startTime = user.preferredStartTime ?? '09:00'
-      const [startHour, startMin] = startTime.split(':').map(Number)
+      const [parsedHour, parsedMin] = startTime.split(':').map(Number)
+      // Fall back to 9:00 if preferredStartTime is malformed (would otherwise be NaN).
+      const startHour = Number.isFinite(parsedHour) ? parsedHour : 9
+      const startMin = Number.isFinite(parsedMin) ? parsedMin : 0
 
       // Build study events for the next 7 days
       const eventsCreated: string[] = []
@@ -124,7 +128,7 @@ export async function GET(request: Request) {
           const override = examOverrides.find((o) => o.courseCode === c.code)
           let daysUntilExam = 999
           if (override?.date) {
-            daysUntilExam = Math.ceil((new Date(override.date).getTime() - Date.now()) / 86400000)
+            daysUntilExam = daysUntilDate(override.date)
           } else {
             const event = ctx.upcomingEvents?.find(
               (e) => (e.eventType === 'exam' || e.eventType === 'ct') &&

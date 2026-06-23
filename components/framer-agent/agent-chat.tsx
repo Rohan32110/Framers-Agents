@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { ArrowUp, Sparkles } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import type { StudentContext } from '@/lib/framedit-api'
+import { firstNameOf } from '@/lib/utils'
 import { StudyPlanBlock } from '@/components/framer-agent/study-plan-block'
 import { QuizCard } from '@/components/framer-agent/quiz-card'
 import { AssignmentChecklist } from '@/components/framer-agent/assignment-checklist'
@@ -243,10 +244,7 @@ export function AgentChat({ initialContext, loading = false, initialPrompt, stud
 
   useEffect(() => {
     if (initialContext && !welcomed) {
-      const firstName =
-        initialContext.student?.fullName?.split(' ')[0] ??
-        initialContext.student?.name?.split(' ')[0] ??
-        'there'
+      const firstName = firstNameOf(initialContext.student, 'there')
       setMessages([{
         id: 'welcome',
         role: 'assistant',
@@ -256,15 +254,6 @@ export function AgentChat({ initialContext, loading = false, initialPrompt, stud
       setWelcomed(true)
     }
   }, [initialContext, welcomed])
-
-  // Auto-send initialPrompt (e.g. from topic picker on progress page)
-  useEffect(() => {
-    if (initialPrompt && welcomed && !initialPromptSent && !isLoading) {
-      setInitialPromptSent(true)
-      sendMessage(initialPrompt)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialPrompt, welcomed, initialPromptSent])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -345,18 +334,19 @@ export function AgentChat({ initialContext, loading = false, initialPrompt, stud
     [messages, isLoading, initialContext]
   )
 
+  // Auto-send initialPrompt (e.g. from topic picker on progress page).
+  // Declared after sendMessage so it isn't referenced before initialization.
+  useEffect(() => {
+    if (initialPrompt && welcomed && !initialPromptSent && !isLoading) {
+      setInitialPromptSent(true)
+      sendMessage(initialPrompt)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPrompt, welcomed, initialPromptSent])
+
   function handleFeedback(messageId: string, positive: boolean) {
     if (!positive) {
-      // Append a follow-up message asking agent to try differently
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: crypto.randomUUID(),
-          role: 'user',
-          content: "That explanation didn't click for me. Can you try explaining it differently?",
-          timestamp: new Date(),
-        },
-      ])
+      // sendMessage adds the user bubble itself — don't append it twice.
       sendMessage("That explanation didn't click for me. Can you try explaining it differently, maybe with an analogy or example?")
     }
     // Suppress unused var warning

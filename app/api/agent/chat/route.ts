@@ -1,8 +1,17 @@
 import { NextResponse } from 'next/server'
-import Groq from 'groq-sdk'
-import type { StudentContext } from '@/lib/framedit-api'
+import type Groq from 'groq-sdk'
+import type { StudentContext, UpcomingEvent } from '@/lib/framedit-api'
+import { groq } from '@/lib/groq'
+import { daysUntilDate, firstNameOf } from '@/lib/utils'
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
+/**
+ * The agent treats upcoming exams/events as a unified UpcomingEvent list.
+ * `upcomingExams` is a legacy-shaped field; at runtime the data carries the
+ * richer UpcomingEvent fields, so normalise the type here in one place.
+ */
+function eventsOf(ctx: StudentContext): UpcomingEvent[] {
+  return ((ctx.upcomingExams as unknown as UpcomingEvent[]) ?? ctx.upcomingEvents ?? [])
+}
 
 const tools: Groq.Chat.Completions.ChatCompletionTool[] = [
   {
@@ -59,8 +68,15 @@ const tools: Groq.Chat.Completions.ChatCompletionTool[] = [
   },
 ]
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function executeToolCall(name: string, args: any, ctx: StudentContext): any {
+type ToolArgs = {
+  days?: number
+  courseName?: string
+  topic?: string
+  count?: number
+  timeframe?: string
+}
+
+function executeToolCall(name: string, args: ToolArgs, ctx: StudentContext): unknown {
   switch (name) {
     case 'get_upcoming_exams': {
       const days = args.days || 14
@@ -68,14 +84,11 @@ function executeToolCall(name: string, args: any, ctx: StudentContext): any {
         (e) => e.eventType === 'exam' || e.eventType === 'ct'
       ) ?? []
       return exams
-        .filter((e) => {
-          const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
-          return d <= days
-        })
+        .filter((e) => daysUntilDate(e.date) <= days)
         .map((e) => ({
           course: (e as { course?: string }).course ?? (e as { description?: string }).description ?? '',
           date: e.date,
-          daysUntil: Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000),
+          daysUntil: daysUntilDate(e.date),
         }))
     }
 
@@ -106,10 +119,11 @@ function executeToolCall(name: string, args: any, ctx: StudentContext): any {
     }
 
     case 'generate_practice_questions': {
+      const courseName = args.courseName ?? ''
       const course = ctx.courses?.find(
-        (c) => c.name?.toLowerCase().includes(args.courseName.toLowerCase())
+        (c) => c.name?.toLowerCase().includes(courseName.toLowerCase())
       )
-      if (!course) return { error: `Course "${args.courseName}" not found` }
+      if (!course) return { error: `Course "${courseName}" not found` }
       const incompleteTopics = (course.topics ?? []).filter((t) => !t.completed).map((t) => t.title)
       return {
         course: course.name,
@@ -122,17 +136,10 @@ function executeToolCall(name: string, args: any, ctx: StudentContext): any {
     }
 
     case 'build_study_plan': {
-      const allEvents = ctx.upcomingExams ?? ctx.upcomingEvents ?? []
+      const allEvents = eventsOf(ctx)
       const urgentExams = allEvents
-        .filter((e) => {
-          const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
-          return d <= 7
-        })
-        .sort((a, b) => {
-          const da = Math.ceil((new Date(a.date).getTime() - Date.now()) / 86400000)
-          const db = Math.ceil((new Date(b.date).getTime() - Date.now()) / 86400000)
-          return da - db
-        })
+        .filter((e) => daysUntilDate(e.date) <= 7)
+        .sort((a, b) => daysUntilDate(a.date) - daysUntilDate(b.date))
 
       const weakCourses = (ctx.courses ?? [])
         .filter((c) => c.totalTopics > 0 && (c.progressPercent ?? 0) < 70)
@@ -163,7 +170,7 @@ Include 3-5 blocks. Pick topics from the weakCourses data above — use real top
 
 function buildSystemPrompt(ctx: StudentContext, studyHours?: number, examOverrides?: Array<{ courseCode: string; date: string }>): string {
   const rawName = ctx.student?.fullName ?? ctx.student?.name ?? 'Student'
-  const firstName = rawName.split(' ')[0]
+  const firstName = firstNameOf(ctx.student)
 
   // IMPORTANT TERMINOLOGY:
   // Each course has exactly 8 SEGMENTS (main topics). Under each segment there are multiple SUBTOPICS.
@@ -184,17 +191,13 @@ function buildSystemPrompt(ctx: StudentContext, studyHours?: number, examOverrid
     })
     .join('\n')
 
-  const allEvents = ctx.upcomingExams ?? ctx.upcomingEvents ?? []
+  const allEvents = eventsOf(ctx)
   const examList =
     allEvents
-      .sort((a, b) => {
-        const da = Math.ceil((new Date(a.date).getTime() - Date.now()) / 86400000)
-        const db = Math.ceil((new Date(b.date).getTime() - Date.now()) / 86400000)
-        return da - db
-      })
+      .sort((a, b) => daysUntilDate(a.date) - daysUntilDate(b.date))
       .slice(0, 6)
       .map((e) => {
-        const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
+        const d = daysUntilDate(e.date)
         const label = (e as { course?: string }).course ?? (e as { description?: string }).description ?? ''
         return `  - ${label} on ${e.date} (${d <= 0 ? 'TODAY' : d === 1 ? 'TOMORROW' : `in ${d} days`})`
       })
@@ -205,10 +208,7 @@ function buildSystemPrompt(ctx: StudentContext, studyHours?: number, examOverrid
   // Detect urgent conditions to pre-populate agent awareness
   const urgentAlerts: string[] = []
   allEvents
-    .filter((e) => {
-      const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
-      return (e.eventType === 'exam' || e.eventType === 'ct') && d <= 3
-    })
+    .filter((e) => (e.eventType === 'exam' || e.eventType === 'ct') && daysUntilDate(e.date) <= 3)
     .forEach((e) => {
       const desc = e.description.toLowerCase()
       const course = (ctx.courses ?? []).find(
@@ -216,7 +216,7 @@ function buildSystemPrompt(ctx: StudentContext, studyHours?: number, examOverrid
       )
       const pct = course?.progressPercent ?? 100
       if (pct < 50) {
-        const d = Math.ceil((new Date(e.date).getTime() - Date.now()) / 86400000)
+        const d = daysUntilDate(e.date)
         urgentAlerts.push(
           `!!! URGENT: ${e.description} in ${d} days, ${course?.name ?? 'course'} only ${pct}% complete !!!`
         )
@@ -325,8 +325,7 @@ export async function POST(request: Request) {
 
     const systemPrompt = buildSystemPrompt(ctx, studyHours, examOverrides)
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const messages: any[] = [
+    const messages: Groq.Chat.Completions.ChatCompletionMessageParam[] = [
       { role: 'system', content: systemPrompt },
       ...conversationHistory.slice(-12).map((m: { role: string; content: string }) => ({
         role: m.role,

@@ -49,6 +49,10 @@ export async function GET(request: Request) {
     const userInfoRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
       headers: { Authorization: `Bearer ${tokens.access_token}` },
     })
+    if (!userInfoRes.ok) {
+      console.error('[google-callback] userinfo failed:', await userInfoRes.text())
+      return NextResponse.redirect(`${origin}/framer-agent/settings?google=no_email`)
+    }
     const userInfo = await userInfoRes.json()
     const googleEmail = userInfo.email as string
 

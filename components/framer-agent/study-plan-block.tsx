@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { SkipForward, Plus, BookOpen } from 'lucide-react'
 
 export interface StudyBlock {
@@ -12,21 +12,19 @@ export interface StudyBlock {
 
 interface StudyPlanBlockProps {
   blocks: StudyBlock[]
+  /** Accepted for call-site compatibility; this view is read-only and persists nothing. */
   storageKey?: string
 }
 
-export function StudyPlanBlock({ blocks, storageKey = 'framer-study-plan' }: StudyPlanBlockProps) {
+export function StudyPlanBlock({ blocks }: StudyPlanBlockProps) {
   const [skipped, setSkipped] = useState<Set<number>>(new Set())
   const [extended, setExtended] = useState<Record<number, number>>({})
-
-  useEffect(() => {
-    // no topic completion persistence — read-only from Framedit
-  }, [storageKey])
 
   function skip(i: number) {
     setSkipped((prev) => {
       const next = new Set(prev)
-      next.has(i) ? next.delete(i) : next.add(i)
+      if (next.has(i)) next.delete(i)
+      else next.add(i)
       return next
     })
   }

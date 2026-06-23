@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createFrameditClient } from '@/lib/framedit-client'
 import { AppShell } from '@/components/framer-agent/app-shell'
 import { useStudentData } from '@/hooks/use-student-data'
+import { daysUntilDate } from '@/lib/utils'
 import {
   LogOut, User, Bell, Calendar, BookOpen, ExternalLink, CheckCircle,
   Clock, Plus, Trash2, AlertTriangle, Save, Mail, BarChart2
@@ -88,7 +89,7 @@ function FeasibilityAlert({
     }
 
     if (!examDate) return
-    const daysLeft = Math.ceil((examDate.getTime() - Date.now()) / 86400000)
+    const daysLeft = daysUntilDate(examDate)
     if (daysLeft <= 0) return
 
     // Rough estimate: 30 min per subtopic

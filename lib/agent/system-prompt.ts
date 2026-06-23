@@ -1,9 +1,10 @@
 import type { StudentContext } from './context'
+import { firstNameOf } from '@/lib/utils'
 
 export function buildSystemPrompt(ctx: StudentContext): string {
   const { student, semester, courses, upcomingEvents, agentMemory } = ctx
 
-  const firstName = student.fullName.split(' ')[0]
+  const firstName = firstNameOf(student)
 
   const courseList = courses
     .map((c) => `${c.code} — ${c.name}`)

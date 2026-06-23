@@ -1,14 +1,13 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
-import Groq from 'groq-sdk'
 import { getStudentContext } from '@/lib/agent/context'
 import { webpush } from '@/lib/web-push'
-
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
+import { groq } from '@/lib/groq'
+import { firstNameOf } from '@/lib/utils'
+import { isAuthorizedCron } from '@/lib/cron-auth'
 
 export async function GET(request: Request) {
-  const cronSecret = request.headers.get('x-cron-secret')
-  if (cronSecret !== process.env.CRON_SECRET) {
+  if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
@@ -31,7 +30,7 @@ export async function GET(request: Request) {
       const ctx = await getStudentContext(sub.user_id)
       if (!ctx) return
 
-      const firstName = ctx.student.fullName.split(' ')[0]
+      const firstName = firstNameOf(ctx.student)
       const urgentCount = ctx.upcomingEvents.filter((e) => e.daysUntil <= 3).length
 
       let briefing = `You have ${urgentCount} urgent item${urgentCount !== 1 ? 's' : ''} today. Tap to see your plan.`

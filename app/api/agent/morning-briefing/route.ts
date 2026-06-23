@@ -1,9 +1,8 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { getStudentContext } from '@/lib/agent/context'
-import Groq from 'groq-sdk'
-
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
+import { groq } from '@/lib/groq'
+import { firstNameOf } from '@/lib/utils'
 
 export async function GET() {
   const supabase = await createSupabaseServerClient()
@@ -21,7 +20,7 @@ export async function GET() {
     return NextResponse.json({ error: 'Could not load student context' }, { status: 500 })
   }
 
-  const firstName = ctx.student.fullName.split(' ')[0]
+  const firstName = firstNameOf(ctx.student)
   const urgentEvents = ctx.upcomingEvents.filter((e) => e.daysUntil <= 3)
   const lowProgressCourses = ctx.courses.filter((c) => c.progressPercent < 30)
 

@@ -2,9 +2,10 @@ import { db } from '@/lib/db'
 import { studySettings, studentCache, automationLog } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
-import Groq from 'groq-sdk'
 import nodemailer from 'nodemailer'
-import type { StudentContext } from '@/lib/framedit-api'
+import { groq } from '@/lib/groq'
+import { asStudentContext, firstNameOf } from '@/lib/utils'
+import { isAuthorizedCron } from '@/lib/cron-auth'
 
 /**
  * Morning Email Cron  
@@ -16,12 +17,9 @@ import type { StudentContext } from '@/lib/framedit-api'
  * 4. Logs the result to framer_automation_log
  */
 export async function GET(request: Request) {
-  const cronSecret = request.headers.get('x-cron-secret')
-  if (cronSecret !== process.env.CRON_SECRET) {
+  if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
-
-  const groq = new Groq({ apiKey: process.env.GROQ_API_KEY })
 
   // Load all users with morning email enabled
   const users = await db
@@ -55,8 +53,8 @@ export async function GET(request: Request) {
 
       if (cacheRows.length === 0) throw new Error('No cached context for user')
 
-      const ctx = cacheRows[0].contextJson as unknown as StudentContext
-      const firstName = (ctx.student?.fullName ?? ctx.student?.name ?? 'Student').split(' ')[0]
+      const ctx = asStudentContext(cacheRows[0].contextJson)
+      const firstName = firstNameOf(ctx.student)
       const emailTo = user.morningEmailAddress ?? ctx.student?.email
       if (!emailTo) throw new Error('No email address for user')
 
@@ -154,19 +152,21 @@ Do NOT include <html>, <head>, or <body> tags. Keep it concise — under 400 wor
   const succeeded = results.filter((r) => r.status === 'fulfilled').length
   const failed = results.filter((r) => r.status === 'rejected').length
 
-  // Log failures
+  // Log failures — index against the original `users` array, not the filtered list.
   await Promise.allSettled(
-    results
-      .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
-      .map((r, i) =>
-        db.insert(automationLog).values({
-          framEditUserId: users[i]?.framEditUserId ?? 'unknown',
-          actionType: 'morning_email',
-          payload: null,
-          status: 'error',
-          errorMessage: r.reason instanceof Error ? r.reason.message : String(r.reason),
-        })
-      )
+    results.flatMap((r, i) =>
+      r.status === 'rejected'
+        ? [
+            db.insert(automationLog).values({
+              framEditUserId: users[i]?.framEditUserId ?? 'unknown',
+              actionType: 'morning_email',
+              payload: null,
+              status: 'error',
+              errorMessage: r.reason instanceof Error ? r.reason.message : String(r.reason),
+            }),
+          ]
+        : []
+    )
   )
 
   return NextResponse.json({ succeeded, failed, total: users.length })

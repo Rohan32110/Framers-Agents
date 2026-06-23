@@ -90,7 +90,7 @@ function buildGraphData(
     ? courses.filter((c) => c.id === activeCourse)
     : courses
 
-  visibleCourses.forEach((course, ci) => {
+  visibleCourses.forEach((course) => {
     const color = COURSE_COLORS[courses.indexOf(course) % COURSE_COLORS.length]
     const topics = course.topics ?? []
 
@@ -239,7 +239,7 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
           l.linkType === 'segment-subtopic' ? 55 : 75
         )
         .strength((l) => l.strength ?? 0.4))
-      .force('charge', d3.forceManyBody().strength((d) =>
+      .force('charge', d3.forceManyBody<GraphNode>().strength((d) =>
         d.type === 'course' ? -800 :
         d.type === 'segment' ? -250 : -50
       ))

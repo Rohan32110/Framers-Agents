@@ -9,29 +9,110 @@ import {
 } from 'lucide-react'
 import type { UpcomingEvent, CourseProgress } from '@/lib/framedit-api'
 
-// ── Google OAuth helpers (client-side only) ───────────────────────────────────
+// ── Google OAuth helpers (Google Identity Services popup code flow) ────────────
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? ''
-const SCOPES = 'https://www.googleapis.com/auth/calendar.events'
+// calendar = full calendar access for the cron; openid/email to identify the user.
+const SCOPES = 'https://www.googleapis.com/auth/calendar openid email'
+const GIS_SRC = 'https://accounts.google.com/gsi/client'
 
-function useGoogleAuth() {
+// Minimal typings for the GIS code-client we use.
+interface CodeClient {
+  requestCode: () => void
+}
+interface CodeResponse {
+  code?: string
+  error?: string
+}
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        oauth2: {
+          initCodeClient: (config: {
+            client_id: string
+            scope: string
+            ux_mode: 'popup'
+            callback: (response: CodeResponse) => void
+          }) => CodeClient
+        }
+      }
+    }
+  }
+}
+
+/** Load the Google Identity Services script once, resolving when ready. */
+function loadGis(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (window.google?.accounts?.oauth2) return resolve()
+    const existing = document.querySelector<HTMLScriptElement>(`script[src="${GIS_SRC}"]`)
+    if (existing) {
+      existing.addEventListener('load', () => resolve())
+      existing.addEventListener('error', () => reject(new Error('Failed to load Google script')))
+      return
+    }
+    const script = document.createElement('script')
+    script.src = GIS_SRC
+    script.async = true
+    script.defer = true
+    script.onload = () => resolve()
+    script.onerror = () => reject(new Error('Failed to load Google script'))
+    document.head.appendChild(script)
+  })
+}
+
+function useGoogleAuth(supabaseToken: string | null) {
   const [token, setToken] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  function connect() {
+  async function connect() {
     if (!GOOGLE_CLIENT_ID) {
       alert('NEXT_PUBLIC_GOOGLE_CLIENT_ID is not configured.')
       return
     }
+    if (!supabaseToken) {
+      alert('Still loading your account — try again in a moment.')
+      return
+    }
     setLoading(true)
-    const params = new URLSearchParams({
-      client_id: GOOGLE_CLIENT_ID,
-      redirect_uri: `${window.location.origin}/framer-agent/calendar`,
-      response_type: 'token',
-      scope: SCOPES,
-      prompt: 'consent',
-    })
-    window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params}`
+    try {
+      await loadGis()
+      const codeClient = window.google!.accounts.oauth2.initCodeClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: SCOPES,
+        ux_mode: 'popup',
+        callback: async (response) => {
+          if (!response.code) {
+            setLoading(false)
+            return
+          }
+          try {
+            const res = await fetch('/api/auth/google/exchange', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${supabaseToken}`,
+              },
+              body: JSON.stringify({ code: response.code }),
+            })
+            const data = await res.json()
+            if (!res.ok || !data.access_token) {
+              throw new Error(data.detail || data.error || 'Could not connect Google Calendar')
+            }
+            setToken(data.access_token)
+            sessionStorage.setItem('google_calendar_token', data.access_token)
+          } catch (err) {
+            alert(err instanceof Error ? err.message : 'Google connection failed')
+          } finally {
+            setLoading(false)
+          }
+        },
+      })
+      codeClient.requestCode()
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to start Google sign-in')
+      setLoading(false)
+    }
   }
 
   function disconnect() {
@@ -42,23 +123,10 @@ function useGoogleAuth() {
   }
 
   useEffect(() => {
-    // Parse OAuth token from URL hash (implicit flow)
+    // Restore a previously obtained access token for this session.
     if (typeof window === 'undefined') return
-    const hash = window.location.hash
-    if (hash.includes('access_token')) {
-      const params = new URLSearchParams(hash.slice(1))
-      const t = params.get('access_token')
-      if (t) {
-        setToken(t)
-        sessionStorage.setItem('google_calendar_token', t)
-        // Clean URL
-        window.history.replaceState({}, '', window.location.pathname)
-      }
-    } else {
-      const saved = sessionStorage.getItem('google_calendar_token')
-      if (saved) setToken(saved)
-    }
-    setLoading(false)
+    const saved = sessionStorage.getItem('google_calendar_token')
+    if (saved) setToken(saved)
   }, [])
 
   return { token, loading, connect, disconnect }
@@ -219,8 +287,8 @@ export default function CalendarPage() {
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
 
-  const { ctx, loading, error, retry } = useStudentData()
-  const { token, loading: authLoading, connect, disconnect } = useGoogleAuth()
+  const { ctx, loading, error, retry, accessToken } = useStudentData()
+  const { token, loading: authLoading, connect, disconnect } = useGoogleAuth(accessToken)
   const [entries, setEntries] = useState<CalEntry[]>([])
   const [pushing, setPushing] = useState(false)
   const [pushResult, setPushResult] = useState<{ created: number; total: number } | null>(null)

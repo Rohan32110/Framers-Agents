@@ -18,6 +18,7 @@ export function QuizCard({ questions, onComplete }: QuizCardProps) {
   const [current, setCurrent] = useState(0)
   const [revealed, setRevealed] = useState(false)
   const [results, setResults] = useState<Array<'got' | 'partial' | 'missed'>>([])
+  const [finalResults, setFinalResults] = useState<Array<'got' | 'partial' | 'missed'> | null>(null)
   const [done, setDone] = useState(false)
 
   if (questions.length === 0) return null
@@ -31,6 +32,7 @@ export function QuizCard({ questions, onComplete }: QuizCardProps) {
     setRevealed(false)
 
     if (current + 1 >= total) {
+      setFinalResults(next)
       setDone(true)
       const weakTopics = questions
         .filter((_, i) => next[i] === 'missed' || next[i] === 'partial')
@@ -42,18 +44,19 @@ export function QuizCard({ questions, onComplete }: QuizCardProps) {
   }
 
   if (done) {
-    const got = results.filter((r) => r === 'got').length
-    const missed = questions.filter((_, i) => results[i] === 'missed' || results[i] === 'partial')
+    const summary = finalResults ?? results
+    const got = summary.filter((r) => r === 'got').length
+    const missed = questions.filter((_, i) => summary[i] === 'missed' || summary[i] === 'partial')
     return (
-      <div className="bg-[#1A1A2E] border border-white/8 rounded-2xl p-5 flex flex-col gap-4">
-        <p className="text-white font-semibold text-sm">Quiz complete — {got}/{total} correct</p>
+      <div className="bg-white border border-border rounded-2xl p-5 flex flex-col gap-4 card-shadow">
+        <p className="text-foreground font-semibold text-sm">Quiz complete — {got}/{total} correct</p>
         {missed.length > 0 && (
           <div>
-            <p className="text-[#8B8BA0] text-xs mb-2">Weak areas to review:</p>
+            <p className="text-muted-foreground text-xs mb-2">Weak areas to review:</p>
             <ul className="flex flex-col gap-1.5">
               {missed.map((q, i) => (
-                <li key={i} className="flex items-center gap-2 text-xs text-amber-300">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+                <li key={i} className="flex items-center gap-2 text-xs text-amber-600">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
                   {q.topic}
                 </li>
               ))}
@@ -61,17 +64,17 @@ export function QuizCard({ questions, onComplete }: QuizCardProps) {
           </div>
         )}
         {missed.length === 0 && (
-          <p className="text-emerald-400 text-xs">Excellent — no weak areas detected.</p>
+          <p className="text-emerald-600 text-xs">Excellent — no weak areas detected.</p>
         )}
       </div>
     )
   }
 
   return (
-    <div className="bg-[#1A1A2E] border border-white/8 rounded-2xl p-5 flex flex-col gap-4">
+    <div className="bg-white border border-border rounded-2xl p-5 flex flex-col gap-4 card-shadow">
       {/* Progress */}
       <div className="flex items-center justify-between">
-        <p className="text-[#8B8BA0] text-xs">Question {current + 1} of {total}</p>
+        <p className="text-muted-foreground text-xs">Question {current + 1} of {total}</p>
         <div className="flex gap-1">
           {questions.map((_, i) => (
             <div
@@ -84,8 +87,8 @@ export function QuizCard({ questions, onComplete }: QuizCardProps) {
                     ? 'bg-amber-500'
                     : 'bg-red-500'
                   : i === current
-                  ? 'bg-[#6C63FF]'
-                  : 'bg-white/10'
+                  ? 'bg-primary'
+                  : 'bg-muted'
               }`}
             />
           ))}
@@ -93,23 +96,23 @@ export function QuizCard({ questions, onComplete }: QuizCardProps) {
       </div>
 
       {/* Topic badge */}
-      <p className="text-[11px] text-[#6C63FF] uppercase tracking-wide font-medium">{q.topic}</p>
+      <p className="text-[11px] text-primary uppercase tracking-wide font-medium">{q.topic}</p>
 
       {/* Question */}
-      <p className="text-white text-sm leading-relaxed font-medium">{q.q}</p>
+      <p className="text-foreground text-sm leading-relaxed font-medium">{q.q}</p>
 
       {!revealed ? (
         <button
           onClick={() => setRevealed(true)}
-          className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl border border-[#6C63FF]/30 text-[#9F99FF] text-sm hover:bg-[#6C63FF]/10 transition-colors"
+          className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl border border-primary/30 text-primary text-sm hover:bg-primary/10 transition-colors"
         >
           Show answer
           <ChevronRight size={14} />
         </button>
       ) : (
         <>
-          <div className="bg-[#0F0F1A] border border-white/5 rounded-xl px-4 py-3">
-            <p className="text-[#D0D0E8] text-sm leading-relaxed">{q.a}</p>
+          <div className="bg-muted/50 border border-border rounded-xl px-4 py-3">
+            <p className="text-foreground text-sm leading-relaxed">{q.a}</p>
           </div>
           <div className="flex gap-2">
             <button

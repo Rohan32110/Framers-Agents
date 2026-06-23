@@ -29,7 +29,8 @@ export function AssignmentChecklist({ title, due, tasks }: AssignmentChecklistPr
   function toggle(i: number) {
     setChecked((prev) => {
       const next = new Set(prev)
-      next.has(i) ? next.delete(i) : next.add(i)
+      if (next.has(i)) next.delete(i)
+      else next.add(i)
       localStorage.setItem(storageKey, JSON.stringify([...next]))
       return next
     })

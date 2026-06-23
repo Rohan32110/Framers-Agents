@@ -21,8 +21,8 @@ export async function GET() {
       .limit(20)
 
     return NextResponse.json({ messages: messages || [] })
-  } catch (error: any) {
-    console.error('[v0] Conversations error:', error)
+  } catch (error: unknown) {
+    console.error('[conversations] error:', error)
     return NextResponse.json({ messages: [] })
   }
 }

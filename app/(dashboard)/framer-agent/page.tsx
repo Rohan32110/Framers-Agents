@@ -9,6 +9,7 @@ import { RiskAlert } from '@/components/framer-agent/risk-alert'
 import { StudyPlanBlock } from '@/components/framer-agent/study-plan-block'
 import type { CourseProgress, UpcomingEvent } from '@/lib/framedit-api'
 import type { StudyBlock } from '@/components/framer-agent/study-plan-block'
+import { firstNameOf } from '@/lib/utils'
 import ReactMarkdown from 'react-markdown'
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -230,11 +231,11 @@ function SmartStudyPlan({ ctx }: { ctx: NonNullable<ReturnType<typeof useStudent
   return (
     <section>
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-white font-semibold text-base">Framer suggests for today</h2>
+        <h2 className="text-foreground font-semibold text-base">Framer suggests for today</h2>
         <button
           onClick={() => setGen((n) => n + 1)}
           disabled={mode === 'loading'}
-          className="flex items-center gap-1.5 text-xs text-[#8B8BA0] hover:text-white transition-colors disabled:opacity-40"
+          className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
           aria-label="Regenerate study plan"
         >
           <RefreshCw size={13} className={mode === 'loading' ? 'animate-spin' : ''} />
@@ -294,10 +295,7 @@ export default function FramerAgentHomePage() {
 
   if (!mounted) return <div className="min-h-screen bg-background" />
 
-  const firstName =
-    ctx?.student?.fullName?.split(' ')[0] ??
-    ctx?.student?.name?.split(' ')[0] ??
-    'there'
+  const firstName = firstNameOf(ctx?.student, 'there')
 
   return (
     <AppShell>

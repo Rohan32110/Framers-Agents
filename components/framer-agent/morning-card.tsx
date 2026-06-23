@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { AlertCircle, Clock, BookOpen, ArrowRight } from 'lucide-react'
+import { daysUntilDate } from '@/lib/utils'
 interface UrgentExam {
   course: string
   date: string
@@ -51,7 +52,7 @@ export function MorningCard({ firstName, urgentExams, lowProgressCourses, onDism
 
   if (urgentExams.length > 0) {
     const next = urgentExams[0]
-    const daysUntil = Math.ceil((new Date(next.date).getTime() - Date.now()) / 86400000)
+    const daysUntil = daysUntilDate(next.date)
     items.push({
       variant: 'red',
       title: 'Exam coming up',
