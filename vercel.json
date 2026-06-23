@@ -2,18 +2,15 @@
   "crons": [
     {
       "path": "/api/cron/sync-framedit",
-      "schedule": "0 0 * * *",
-      "comment": "Midnight: invalidate Framedit cache so next user visit fetches fresh data"
+      "schedule": "0 0 * * *"
     },
     {
       "path": "/api/cron/morning-email",
-      "schedule": "0 1 * * *",
-      "comment": "1 AM UTC: send morning study briefing emails to all opted-in users"
+      "schedule": "0 1 * * *"
     },
     {
       "path": "/api/cron/calendar-sync",
-      "schedule": "5 0 * * *",
-      "comment": "12:05 AM UTC: push the next 7 days of study blocks to Google Calendar"
+      "schedule": "5 0 * * *"
     }
   ]
 }
