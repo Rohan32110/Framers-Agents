@@ -15,7 +15,7 @@ export function TopicPicker({ courses, onSelect }: TopicPickerProps) {
   if (selectedCourse) {
     const topics = selectedCourse.topics ?? []
     return (
-      <div className="bg-[#1A1A2E] border border-white/8 rounded-2xl p-4 flex flex-col gap-3">
+      <div className="bg-[#1A1A2E] border border-white/8 rounded-lg p-4 flex flex-col gap-3">
         <button
           onClick={() => setSelectedCourse(null)}
           className="flex items-center gap-1.5 text-xs text-[#8B8BA0] hover:text-white transition-colors"
@@ -57,7 +57,7 @@ export function TopicPicker({ courses, onSelect }: TopicPickerProps) {
   }
 
   return (
-    <div className="bg-[#1A1A2E] border border-white/8 rounded-2xl p-4 flex flex-col gap-3">
+    <div className="bg-[#1A1A2E] border border-white/8 rounded-lg p-4 flex flex-col gap-3">
       <p className="text-white text-sm font-semibold">Pick a course:</p>
       <ul className="flex flex-col gap-2">
         {courses.map((c) => {

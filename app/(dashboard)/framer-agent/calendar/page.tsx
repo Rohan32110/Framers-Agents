@@ -5,59 +5,37 @@ import { useStudentData } from '@/hooks/use-student-data'
 import { AppShell } from '@/components/framer-agent/app-shell'
 import {
   Calendar, AlertCircle, Plus, CheckCircle2, Clock,
-  Zap, BookOpen, FileText, FlaskConical, ChevronRight, ExternalLink
+  Zap, BookOpen, FileText, FlaskConical, ChevronRight,
+  Mail, BarChart2, RefreshCw
 } from 'lucide-react'
 import type { UpcomingEvent, CourseProgress } from '@/lib/framedit-api'
+import { buildSevenDayPlan } from '@/lib/agent/scheduler'
+import { mergeExamOverrides, type ExamOverride } from '@/lib/agent/merge-context'
+import Image from 'next/image'
 
-// ── Google OAuth helpers (Google Identity Services popup code flow) ────────────
+// ── Google OAuth ──────────────────────────────────────────────────────────────
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? ''
-// calendar = full calendar access for the cron; openid/email to identify the user.
 const SCOPES = 'https://www.googleapis.com/auth/calendar openid email'
 const GIS_SRC = 'https://accounts.google.com/gsi/client'
 
-// Minimal typings for the GIS code-client we use.
-interface CodeClient {
-  requestCode: () => void
-}
-interface CodeResponse {
-  code?: string
-  error?: string
-}
+interface CodeClient { requestCode: () => void }
+interface CodeResponse { code?: string; error?: string }
 declare global {
   interface Window {
-    google?: {
-      accounts: {
-        oauth2: {
-          initCodeClient: (config: {
-            client_id: string
-            scope: string
-            ux_mode: 'popup'
-            callback: (response: CodeResponse) => void
-          }) => CodeClient
-        }
-      }
-    }
+    google?: { accounts: { oauth2: { initCodeClient: (config: { client_id: string; scope: string; ux_mode: 'popup'; access_type?: 'offline'|'online'; prompt?: string; callback: (r: CodeResponse) => void }) => CodeClient } } }
   }
 }
 
-/** Load the Google Identity Services script once, resolving when ready. */
 function loadGis(): Promise<void> {
   return new Promise((resolve, reject) => {
     if (window.google?.accounts?.oauth2) return resolve()
     const existing = document.querySelector<HTMLScriptElement>(`script[src="${GIS_SRC}"]`)
-    if (existing) {
-      existing.addEventListener('load', () => resolve())
-      existing.addEventListener('error', () => reject(new Error('Failed to load Google script')))
-      return
-    }
-    const script = document.createElement('script')
-    script.src = GIS_SRC
-    script.async = true
-    script.defer = true
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error('Failed to load Google script'))
-    document.head.appendChild(script)
+    if (existing) { existing.addEventListener('load', () => resolve()); existing.addEventListener('error', () => reject(new Error('GIS load failed'))); return }
+    const s = document.createElement('script')
+    s.src = GIS_SRC; s.async = true; s.defer = true
+    s.onload = () => resolve(); s.onerror = () => reject(new Error('GIS load failed'))
+    document.head.appendChild(s)
   })
 }
 
@@ -65,223 +43,145 @@ function useGoogleAuth(supabaseToken: string | null) {
   const [token, setToken] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
 
-  async function connect() {
-    if (!GOOGLE_CLIENT_ID) {
-      alert('NEXT_PUBLIC_GOOGLE_CLIENT_ID is not configured.')
-      return
-    }
-    if (!supabaseToken) {
-      alert('Still loading your account — try again in a moment.')
-      return
-    }
-    setLoading(true)
-    try {
-      await loadGis()
-      const codeClient = window.google!.accounts.oauth2.initCodeClient({
-        client_id: GOOGLE_CLIENT_ID,
-        scope: SCOPES,
-        ux_mode: 'popup',
-        callback: async (response) => {
-          if (!response.code) {
-            setLoading(false)
-            return
-          }
-          try {
-            const res = await fetch('/api/auth/google/exchange', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${supabaseToken}`,
-              },
-              body: JSON.stringify({ code: response.code }),
-            })
-            const data = await res.json()
-            if (!res.ok || !data.access_token) {
-              throw new Error(data.detail || data.error || 'Could not connect Google Calendar')
-            }
-            setToken(data.access_token)
-            sessionStorage.setItem('google_calendar_token', data.access_token)
-          } catch (err) {
-            alert(err instanceof Error ? err.message : 'Google connection failed')
-          } finally {
-            setLoading(false)
-          }
-        },
-      })
-      codeClient.requestCode()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to start Google sign-in')
-      setLoading(false)
-    }
-  }
-
-  function disconnect() {
-    setToken(null)
-    if (typeof window !== 'undefined') {
-      sessionStorage.removeItem('google_calendar_token')
-    }
-  }
-
   useEffect(() => {
-    // Restore a previously obtained access token for this session.
     if (typeof window === 'undefined') return
     const saved = sessionStorage.getItem('google_calendar_token')
     if (saved) setToken(saved)
   }, [])
 
+  async function connect() {
+    if (!GOOGLE_CLIENT_ID) { alert('NEXT_PUBLIC_GOOGLE_CLIENT_ID is not configured.'); return }
+    if (!supabaseToken) { alert('Still loading your account — try again.'); return }
+    setLoading(true)
+    try {
+      await loadGis()
+      const codeClient = window.google!.accounts.oauth2.initCodeClient({
+        client_id: GOOGLE_CLIENT_ID, scope: SCOPES, ux_mode: 'popup',
+        access_type: 'offline', prompt: 'consent',
+        callback: async (response) => {
+          if (!response.code) { setLoading(false); return }
+          try {
+            const res = await fetch('/api/auth/google/exchange', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${supabaseToken}` },
+              body: JSON.stringify({ code: response.code }),
+            })
+            const data = await res.json()
+            if (!res.ok || !data.access_token) throw new Error(data.detail || data.error || 'Could not connect Google Calendar')
+            setToken(data.access_token)
+            sessionStorage.setItem('google_calendar_token', data.access_token)
+          } catch (err) { alert(err instanceof Error ? err.message : 'Google connection failed') }
+          finally { setLoading(false) }
+        },
+      })
+      codeClient.requestCode()
+    } catch (err) { alert(err instanceof Error ? err.message : 'Failed to start Google sign-in'); setLoading(false) }
+  }
+
+  function disconnect() { setToken(null); sessionStorage.removeItem('google_calendar_token') }
   return { token, loading, connect, disconnect }
 }
 
-// ── Event type meta ───────────────────────────────────────────────────────────
+// ── Types & helpers ───────────────────────────────────────────────────────────
 
 function eventMeta(type: UpcomingEvent['eventType']) {
   switch (type) {
-    case 'exam': return { label: 'Exam', color: '#EF4444', calColor: '11', Icon: FlaskConical }
-    case 'ct': return { label: 'Class Test', color: '#F97316', calColor: '6', Icon: FileText }
-    case 'assignment': return { label: 'Assignment', color: '#3B82F6', calColor: '9', Icon: BookOpen }
-    default: return { label: 'Holiday', color: '#10B981', calColor: '2', Icon: Calendar }
+    case 'exam':       return { label: 'Exam',       color: '#EF4444', calColor: '11', Icon: FlaskConical }
+    case 'ct':         return { label: 'Class Test',  color: '#F97316', calColor: '6',  Icon: FileText }
+    case 'assignment': return { label: 'Assignment',  color: '#3B82F6', calColor: '9',  Icon: BookOpen }
+    default:           return { label: 'Holiday',     color: '#10B981', calColor: '2',  Icon: Calendar }
   }
 }
 
-// ── Build calendar events from student context ────────────────────────────────
-
 interface CalEntry {
-  id: string
-  summary: string
-  description: string
-  startTime: string
-  endTime: string
-  colorId: string
-  type: UpcomingEvent['eventType']
-  selected: boolean
+  id: string; summary: string; description: string
+  startTime: string; endTime: string; colorId: string
+  type: UpcomingEvent['eventType']; selected: boolean
 }
+interface CalSettings { studyHoursPerDay: number; preferredStartTime: string; examDateOverrides: ExamOverride[] }
 
-function buildCalendarEntries(
-  events: UpcomingEvent[],
-  courses: CourseProgress[]
-): CalEntry[] {
+function localToISO(local: string): string { return `${local}+06:00` }
+
+function buildCalendarEntries(events: UpcomingEvent[], courses: CourseProgress[], settings: CalSettings | null): CalEntry[] {
   const entries: CalEntry[] = []
-
-  // 1. Upcoming events (exams, CTs, assignments)
-  events.forEach((e) => {
+  const overrides = settings?.examDateOverrides ?? []
+  const merged = mergeExamOverrides(events, overrides, courses)
+  merged.forEach((e) => {
     if (e.eventType === 'holiday') return
     const meta = eventMeta(e.eventType)
     const date = new Date(e.date)
     date.setHours(e.eventType === 'exam' ? 9 : 14, 0, 0, 0)
     const endDate = new Date(date)
     endDate.setHours(endDate.getHours() + (e.eventType === 'exam' ? 2 : 1))
-
-    entries.push({
-      id: e.id,
-      summary: `${meta.label}: ${e.description}`,
-      description: `Auto-added by Framer Agent. Prepare well!`,
-      startTime: date.toISOString(),
-      endTime: endDate.toISOString(),
-      colorId: meta.calColor,
-      type: e.eventType,
-      selected: true,
-    })
+    entries.push({ id: e.id, summary: `${meta.label}: ${e.description}`, description: 'Auto-added by Framer Agent.', startTime: date.toISOString(), endTime: endDate.toISOString(), colorId: meta.calColor, type: e.eventType, selected: true })
   })
-
-  // 2. Study blocks: one 1-hour block per course per week for the next 2 weeks
-  const today = new Date()
-  courses.forEach((course, ci) => {
-    if ((course.progressPercent ?? 100) >= 80) return // skip well-covered courses
-    const dayOffset = (ci % 5) + 1 // Mon–Fri spread
-    for (let week = 0; week < 2; week++) {
-      const d = new Date(today)
-      d.setDate(d.getDate() + dayOffset + week * 7)
-      d.setHours(18, 0, 0, 0) // 6 PM study block
-      const end = new Date(d)
-      end.setHours(19, 30, 0, 0) // 1.5 hrs
-
-      entries.push({
-        id: `study-${course.id}-w${week}`,
-        summary: `Study: ${course.name}`,
-        description: `Framer Agent study block. Progress: ${course.progressPercent ?? 0}%`,
-        startTime: d.toISOString(),
-        endTime: end.toISOString(),
-        colorId: '9',
-        type: 'assignment',
-        selected: true,
-      })
-    }
-  })
-
+  const plan = buildSevenDayPlan({ courses, events, overrides, studyHoursPerDay: settings?.studyHoursPerDay ?? 1.5, preferredStartTime: settings?.preferredStartTime ?? '09:00' })
+  plan.forEach((day) => day.blocks.forEach((b, bi) => {
+    entries.push({ id: `study-${day.date}-${b.courseCode}-${bi}`, summary: `Study: ${b.courseName}`, description: `Framer study block (${b.startLabel}–${b.endLabel}).\n${b.reason}\n\nFocus:\n${b.subtopics.map((s) => `• ${s}`).join('\n') || 'Continue from where you left off'}`, startTime: localToISO(b.startISO), endTime: localToISO(b.endISO), colorId: '9', type: 'assignment', selected: true })
+  }))
   return entries
 }
 
-// ── EntryRow ─────────────────────────────────────────────────────────────────
+// ── Event row ─────────────────────────────────────────────────────────────────
 
-function EntryRow({
-  entry, onToggle, pushed,
-}: {
-  entry: CalEntry
-  onToggle: (id: string) => void
-  pushed: boolean
-}) {
+function EntryRow({ entry, onToggle, pushed }: { entry: CalEntry; onToggle: (id: string) => void; pushed: boolean }) {
   const { label, color, Icon } = eventMeta(entry.type)
   const date = new Date(entry.startTime)
-  const isStudyBlock = entry.id.startsWith('study-')
+  const isStudy = entry.id.startsWith('study-')
+  const rowColor = isStudy ? '#7C5CFC' : color
 
   return (
-    <div
-      className={`flex items-center gap-3 px-4 py-3 border-b border-border last:border-0 transition-colors ${
-        pushed ? 'opacity-50' : 'hover:bg-muted/40'
-      }`}
-    >
-      <button
-        onClick={() => !pushed && onToggle(entry.id)}
-        className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
-          entry.selected
-            ? 'bg-primary border-primary text-white'
-            : 'border-border bg-white'
-        }`}
-        aria-label={entry.selected ? 'Deselect' : 'Select'}
-        disabled={pushed}
-      >
-        {entry.selected && <CheckCircle2 size={10} fill="white" />}
+    <div className={`flex items-center gap-3 px-4 py-3 border-b last:border-0 transition-all ${pushed ? 'opacity-40' : 'hover:bg-white/[0.02]'}`}
+      style={{ borderColor: 'var(--border-subtle)' }}>
+      <button onClick={() => !pushed && onToggle(entry.id)} disabled={pushed}
+        className="w-4 h-4 rounded flex items-center justify-center shrink-0 transition-all"
+        style={{ background: entry.selected ? rowColor : 'transparent', border: `1.5px solid ${entry.selected ? rowColor : 'var(--border-mid)'}` }}>
+        {entry.selected && <CheckCircle2 size={9} color="white" />}
       </button>
 
-      <div
-        className="w-2 h-8 rounded-full shrink-0"
-        style={{ backgroundColor: isStudyBlock ? '#5B4FE8' : color }}
-      />
+      <div className="w-1.5 h-8 rounded-full shrink-0" style={{ background: rowColor }} />
 
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-foreground truncate">{entry.summary}</p>
-        <div className="flex items-center gap-2 mt-0.5">
-          <span className="text-xs text-muted-foreground">
+        <p className="text-sm font-medium truncate" style={{ color: 'var(--text-primary)' }}>{entry.summary}</p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
             {date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
           </span>
-          <span className="text-xs text-muted-foreground">
+          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
             {date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
           </span>
-          <span
-            className="text-[10px] font-medium px-1.5 py-0.5 rounded-full"
-            style={{ backgroundColor: (isStudyBlock ? '#5B4FE8' : color) + '15', color: isStudyBlock ? '#5B4FE8' : color }}
-          >
-            {isStudyBlock ? 'Study block' : label}
+          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
+            style={{ background: `${rowColor}18`, color: rowColor }}>
+            {isStudy ? 'Study block' : label}
           </span>
         </div>
       </div>
 
-      <Icon size={14} className="shrink-0" style={{ color: isStudyBlock ? '#5B4FE8' : color }} />
+      <Icon size={13} className="shrink-0" style={{ color: rowColor }} />
     </div>
   )
 }
 
-// ── Google Apps Map (from the feature brief) ──────────────────────────────────
+// ── Google app cards ──────────────────────────────────────────────────────────
 
 const GOOGLE_APPS = [
-  { name: 'Google Calendar', color: '#1A73E8', tag: 'Connected', desc: 'Push study plans, exam reminders, assignment deadlines' },
-  { name: 'Google Drive', color: '#4285F4', tag: 'Coming soon', desc: 'Upload syllabi, lecture notes, past papers for AI analysis' },
-  { name: 'Gmail', color: '#EA4335', tag: 'Coming soon', desc: 'Morning briefings, risk alerts, weekly summaries' },
-  { name: 'Google Sheets', color: '#0F9D58', tag: 'Coming soon', desc: 'Study activity log, score tracking, grade analysis' },
-  { name: 'Google Docs', color: '#4285F4', tag: 'Coming soon', desc: 'Essay coach feedback, study pack output, task plans' },
+  { name: 'Google Calendar', color: '#1A73E8', live: true,  desc: 'Push study blocks, exams, and class tests with reminders', icon: Calendar },
+  { name: 'Email Briefings', color: '#EA4335', live: true,  desc: 'Daily briefing at your chosen time — configure in Settings', icon: Mail },
+  { name: 'Google Drive',    color: '#4285F4', live: false, desc: 'Upload syllabi and notes for AI analysis', icon: BookOpen },
+  { name: 'Google Sheets',   color: '#0F9D58', live: false, desc: 'Study activity log, score tracking, grade trends', icon: BarChart2 },
+  { name: 'Google Docs',     color: '#4285F4', live: false, desc: 'Essay coach feedback and AI-generated study packs', icon: FileText },
 ]
 
-// ── Main page ─────────────────────────────────────────────────────────────────
+const AGENTIC_FEATURES = [
+  { title: 'Deadline Brain',             desc: 'Reads syllabi PDFs, extracts deadlines, populates calendar automatically', active: false },
+  { title: 'Smart Study Scheduler',      desc: 'Checks free windows in your calendar, builds a realistic weekly plan',     active: false },
+  { title: 'Risk Detector',              desc: 'Notices subjects untouched for 5 days with exam in 3 — alerts you',        active: true  },
+  { title: 'Morning Briefing',           desc: 'Every morning: what is due today, what to study, what is coming this week', active: true  },
+  { title: 'Assignment Breakdown',       desc: 'Breaks big tasks into daily mini-deadlines with a subtask timeline',        active: false },
+  { title: 'Performance Rebalancing',    desc: 'Low midterm score? Shifts more study time to that subject automatically',   active: false },
+]
+
+// ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function CalendarPage() {
   const [mounted, setMounted] = useState(false)
@@ -291,246 +191,329 @@ export default function CalendarPage() {
   const { token, loading: authLoading, connect, disconnect } = useGoogleAuth(accessToken)
   const [entries, setEntries] = useState<CalEntry[]>([])
   const [pushing, setPushing] = useState(false)
-  const [pushResult, setPushResult] = useState<{ created: number; total: number } | null>(null)
+  const [pushResult, setPushResult] = useState<{ created: number; failed: number; total: number } | null>(null)
+  const [pushError, setPushError] = useState<string | null>(null)
   const [pushedIds, setPushedIds] = useState<Set<string>>(new Set())
+  const [calSettings, setCalSettings] = useState<CalSettings | null>(null)
 
   useEffect(() => {
-    if (ctx) {
-      setEntries(buildCalendarEntries(ctx.upcomingEvents ?? [], ctx.courses ?? []))
-    }
-  }, [ctx])
+    if (!accessToken) return
+    fetch('/api/study-settings', { headers: { Authorization: `Bearer ${accessToken}` } })
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => { if (data) setCalSettings({ studyHoursPerDay: data.studyHoursPerDay ?? 1.5, preferredStartTime: data.preferredStartTime ?? '09:00', examDateOverrides: data.examDateOverrides ?? [] }) })
+      .catch(() => {})
+  }, [accessToken])
 
-  function toggleEntry(id: string) {
-    setEntries((prev) => prev.map((e) => e.id === id ? { ...e, selected: !e.selected } : e))
-  }
+  useEffect(() => {
+    if (ctx) setEntries(buildCalendarEntries(ctx.upcomingEvents ?? [], ctx.courses ?? [], calSettings))
+  }, [ctx, calSettings])
+
+  function toggleEntry(id: string) { setEntries((p) => p.map((e) => e.id === id ? { ...e, selected: !e.selected } : e)) }
 
   async function pushToCalendar() {
-    if (!token) return
+    if (!token || !accessToken) return
     const selected = entries.filter((e) => e.selected && !pushedIds.has(e.id))
     if (selected.length === 0) return
-    setPushing(true)
+    setPushing(true); setPushError(null)
     try {
       const res = await fetch('/api/agent/calendar', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          events: selected.map(({ summary, description, startTime, endTime, colorId }) => ({
-            summary, description, startTime, endTime, colorId,
-          })),
-          accessToken: token,
-        }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ events: selected.map(({ summary, description, startTime, endTime, colorId }) => ({ summary, description, startTime, endTime, colorId })), clientToken: token }),
       })
       const data = await res.json()
-      setPushResult({ created: data.created, total: data.total })
-      const newIds = new Set(pushedIds)
-      selected.forEach((e) => newIds.add(e.id))
-      setPushedIds(newIds)
-    } finally {
-      setPushing(false)
-    }
+      if (!res.ok) { setPushError(data.detail || data.error || `Push failed (${res.status})`); return }
+      const created = data.created ?? 0; const failed = data.failed ?? 0
+      setPushResult({ created, failed, total: data.total ?? selected.length })
+      if (created === 0 && failed > 0) {
+        const firstErr = (data.results ?? []).find((r: { status: string; error?: string }) => r.status === 'error')?.error
+        setPushError(firstErr ? `Google rejected events: ${firstErr}` : 'All events failed — try reconnecting.')
+      }
+      const newIds = new Set(pushedIds); selected.forEach((e) => newIds.add(e.id)); setPushedIds(newIds)
+    } catch (err) { setPushError(err instanceof Error ? err.message : 'Push failed') }
+    finally { setPushing(false) }
   }
 
-  if (!mounted) return <div className="min-h-screen bg-background" />
+  if (!mounted) return <div className="min-h-screen" style={{ background: 'var(--bg-base)' }} />
 
   const selectedCount = entries.filter((e) => e.selected && !pushedIds.has(e.id)).length
+  const examCount = entries.filter((e) => !e.id.startsWith('study-')).length
+  const studyCount = entries.filter((e) => e.id.startsWith('study-')).length
 
   return (
     <AppShell>
-      <div className="p-5 md:p-8 flex flex-col gap-8 pb-28 md:pb-10 max-w-4xl">
+      <div className="min-h-full flex flex-col">
 
-        {/* Header */}
-        <header className="flex items-start justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <div className="w-8 h-8 rounded-xl bg-primary/8 flex items-center justify-center">
-                <Calendar size={16} className="text-primary" />
-              </div>
-              <h1 className="text-xl font-bold text-foreground">Google Integrations</h1>
-            </div>
-            <p className="text-muted-foreground text-sm">
-              Connect Framer to your Google apps for agentic scheduling and alerts.
-            </p>
-          </div>
+        {/* ── Header ──────────────────────────────────────────────────── */}
+        <div className="relative overflow-hidden px-5 py-7 md:px-8 md:py-9 shrink-0"
+          style={{ background: 'linear-gradient(135deg, #0A0F1E 0%, #0D1426 60%, #0A0B14 100%)', borderBottom: '1px solid var(--border-subtle)' }}>
+          <div className="pointer-events-none absolute -top-10 right-0 w-64 h-64 rounded-full opacity-20"
+            style={{ background: 'radial-gradient(circle, rgba(52,211,153,0.5) 0%, transparent 70%)', filter: 'blur(40px)' }} />
+          <div className="pointer-events-none absolute inset-0 opacity-[0.025]"
+            style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.5) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.5) 1px,transparent 1px)', backgroundSize: '28px 28px' }} />
 
-          {/* Auth state */}
-          {token ? (
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
-                <CheckCircle2 size={12} />
-                Google Calendar connected
-              </span>
-              <button onClick={disconnect} className="text-xs text-muted-foreground hover:text-foreground transition-colors">
-                Disconnect
-              </button>
-            </div>
-          ) : (
-            <button
-              onClick={connect}
-              disabled={authLoading}
-              className="flex items-center gap-2 bg-primary text-primary-foreground text-sm font-medium px-4 py-2 rounded-xl hover:bg-primary/90 transition-colors disabled:opacity-50 shrink-0"
-            >
-              <ExternalLink size={14} />
-              Connect Google Calendar
-            </button>
-          )}
-        </header>
-
-        {/* Google Apps Map */}
-        <section>
-          <h2 className="text-sm font-semibold text-foreground mb-3">Google app connections</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {GOOGLE_APPS.map((app) => (
-              <div key={app.name} className="bg-white border border-border rounded-2xl p-4 card-shadow">
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-lg flex items-center justify-center" style={{ backgroundColor: app.color + '15' }}>
-                      <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: app.color }} />
-                    </div>
-                    <p className="text-sm font-medium text-foreground">{app.name}</p>
-                  </div>
-                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
-                    app.tag === 'Connected'
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'bg-muted text-muted-foreground'
-                  }`}>
-                    {app.tag}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">{app.desc}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Calendar push section */}
-        <section>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-foreground">Push to Google Calendar</h2>
-            <div className="flex items-center gap-2">
-              {selectedCount > 0 && !pushResult && (
-                <span className="text-xs text-muted-foreground">{selectedCount} selected</span>
-              )}
-              <button
-                onClick={pushToCalendar}
-                disabled={!token || pushing || selectedCount === 0}
-                className="flex items-center gap-2 bg-primary text-primary-foreground text-xs font-medium px-3 py-2 rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-40"
-              >
-                {pushing ? (
-                  <div className="w-3 h-3 border border-white/30 border-t-white rounded-full animate-spin" />
-                ) : (
-                  <Plus size={13} />
-                )}
-                {pushing ? 'Adding events...' : `Add ${selectedCount} to Calendar`}
-              </button>
-            </div>
-          </div>
-
-          {!token && (
-            <div className="bg-primary/5 border border-primary/20 rounded-2xl p-5 flex items-start gap-3">
-              <Zap size={16} className="text-primary shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-foreground">Connect Google Calendar to push events</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Framer will add your exam dates, class tests, assignments, and study blocks directly to your Google Calendar with reminders.
-                </p>
-                <button
-                  onClick={connect}
-                  className="mt-3 flex items-center gap-2 text-sm text-primary font-medium hover:underline"
-                >
-                  Connect now <ChevronRight size={13} />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {pushResult && (
-            <div className="flex items-center gap-3 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 mb-3">
-              <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
-              <p className="text-sm text-emerald-800 font-medium">
-                {pushResult.created} of {pushResult.total} events added to Google Calendar
+          <div className="relative flex items-center gap-5 max-w-4xl">
+            <div className="flex-1">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] mb-2" style={{ color: '#6EE7B7' }}>Integrations</p>
+              <h1 className="text-2xl md:text-3xl font-bold text-white mb-1.5 leading-tight" style={{ fontFamily: 'var(--font-display)' }}>
+                Google Integrations
+              </h1>
+              <p className="text-sm max-w-lg leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                Push your 7-day study plan and exam dates straight to Google Calendar. Connect once and Framer handles the rest.
               </p>
-            </div>
-          )}
-
-          {loading && (
-            <div className="flex flex-col gap-2">
-              {[...Array(5)].map((_, i) => (
-                <div key={i} className="h-14 bg-muted rounded-xl animate-pulse" />
-              ))}
-            </div>
-          )}
-
-          {error && !loading && (
-            <div className="flex flex-col items-center gap-3 py-10 text-center">
-              <AlertCircle className="text-destructive w-7 h-7" />
-              <p className="text-muted-foreground text-sm">{error}</p>
-              <button onClick={retry} className="text-sm text-primary font-medium hover:underline">
-                Retry
-              </button>
-            </div>
-          )}
-
-          {ctx && !loading && entries.length > 0 && (
-            <div className="bg-white border border-border rounded-2xl overflow-hidden card-shadow">
-              <div className="flex items-center gap-3 px-4 py-3 border-b border-border bg-muted/30">
-                <Clock size={13} className="text-muted-foreground" />
-                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                  {entries.length} events ready to push
-                </span>
-                <button
-                  onClick={() => setEntries((p) => p.map((e) => ({ ...e, selected: true })))}
-                  className="ml-auto text-xs text-primary hover:underline font-medium"
-                >
-                  Select all
-                </button>
-                <button
-                  onClick={() => setEntries((p) => p.map((e) => ({ ...e, selected: false })))}
-                  className="text-xs text-muted-foreground hover:text-foreground hover:underline"
-                >
-                  None
-                </button>
+              <div className="flex flex-wrap gap-2 mt-4">
+                {[
+                  { label: 'Google', value: token ? 'Connected' : 'Disconnected', color: token ? '#34D399' : '#F87171' },
+                  { label: 'Events', value: String(entries.length), color: '#67E8F9' },
+                  { label: 'Exams', value: String(examCount), color: '#F87171' },
+                  { label: 'Study blocks', value: String(studyCount), color: '#A78BFA' },
+                ].map((s) => (
+                  <div key={s.label} className="flex items-center gap-1.5 rounded-full px-2.5 py-1"
+                    style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.09)' }}>
+                    <span className="text-xs font-bold" style={{ color: s.color }}>{s.value}</span>
+                    <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{s.label}</span>
+                  </div>
+                ))}
               </div>
-              {entries.map((entry) => (
-                <EntryRow
-                  key={entry.id}
-                  entry={entry}
-                  onToggle={toggleEntry}
-                  pushed={pushedIds.has(entry.id)}
-                />
-              ))}
             </div>
-          )}
-        </section>
-
-        {/* Agentic features coming soon */}
-        <section>
-          <h2 className="text-sm font-semibold text-foreground mb-3">Agentic capabilities</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {[
-              { title: 'Deadline Brain', desc: 'Reads syllabi PDFs, extracts deadlines, populates calendar automatically', status: 'Roadmap' },
-              { title: 'Smart Study Scheduler', desc: 'Checks free windows in your calendar, builds a realistic weekly plan', status: 'Roadmap' },
-              { title: 'Risk Detector', desc: 'Notices subjects untouched for 5 days with exam in 3 — alerts you proactively', status: 'Active' },
-              { title: 'Morning Briefing', desc: 'Every morning: what is due today, what to study, what is coming this week', status: 'Active' },
-              { title: 'Assignment Breakdown', desc: 'Breaks big tasks into daily mini-deadlines with a subtask timeline in Google Docs', status: 'Roadmap' },
-              { title: 'Performance-Aware Rebalancing', desc: 'Low midterm score? Shifts more study time to that subject automatically', status: 'Roadmap' },
-            ].map((item) => (
-              <div key={item.title} className="bg-white border border-border rounded-2xl p-4 card-shadow">
-                <div className="flex items-start justify-between gap-2 mb-1.5">
-                  <p className="text-sm font-semibold text-foreground">{item.title}</p>
-                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
-                    item.status === 'Active'
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'bg-muted text-muted-foreground'
-                  }`}>
-                    {item.status}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground leading-relaxed">{item.desc}</p>
+            <div className="hidden md:block shrink-0 relative">
+              <div className="absolute inset-0 rounded-full opacity-30 animate-pulse-slow"
+                style={{ background: 'radial-gradient(circle, rgba(52,211,153,0.5) 0%, transparent 70%)', filter: 'blur(16px)' }} />
+              <div className="relative w-20 h-20">
+                <Image src="/photos/frameragent.png" alt="Framer" fill className="object-contain animate-float"
+                  style={{ filter: 'drop-shadow(0 0 14px rgba(52,211,153,0.4))' }} />
               </div>
-            ))}
+            </div>
           </div>
-        </section>
+        </div>
 
+        {/* ── Body ────────────────────────────────────────────────────── */}
+        <div className="flex-1 px-5 py-6 md:px-8 md:py-8 pb-28 md:pb-10 max-w-4xl w-full flex flex-col gap-6">
+
+          {/* Google connection card */}
+          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+            <div className="flex items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.2)' }}>
+                <Calendar size={13} style={{ color: '#34D399' }} />
+              </div>
+              <p className="text-sm font-semibold flex-1" style={{ color: 'var(--text-primary)' }}>Google Account</p>
+              {token && (
+                <button onClick={disconnect} className="text-[11px] font-semibold px-2.5 py-1 rounded-lg transition-all hover:opacity-80"
+                  style={{ background: 'rgba(248,113,113,0.1)', color: '#F87171', border: '1px solid rgba(248,113,113,0.2)' }}>
+                  Disconnect
+                </button>
+              )}
+            </div>
+            <div className="p-5">
+              {token ? (
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                  <div className="flex items-center gap-3 flex-1">
+                    <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                      style={{ background: 'rgba(52,211,153,0.1)', border: '1px solid rgba(52,211,153,0.2)' }}>
+                      <CheckCircle2 size={16} style={{ color: '#34D399' }} />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold" style={{ color: '#6EE7B7' }}>Connected</p>
+                      <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Framer can push events to your Google Calendar</p>
+                    </div>
+                  </div>
+                  <button onClick={connect} disabled={authLoading}
+                    className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl transition-all hover:opacity-80 shrink-0"
+                    style={{ background: 'rgba(255,255,255,0.06)', color: 'var(--text-secondary)', border: '1px solid var(--border-mid)' }}>
+                    <RefreshCw size={12} className={authLoading ? 'animate-spin' : ''} /> Re-authorize
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-4">
+                  <div className="flex items-start gap-3 rounded-xl px-4 py-3.5"
+                    style={{ background: 'rgba(79,142,247,0.06)', border: '1px solid rgba(79,142,247,0.15)' }}>
+                    <Zap size={15} style={{ color: '#4F8EF7' }} className="shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Connect Google Calendar to push events</p>
+                      <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                        Framer will add your exam dates, class tests, and study blocks directly to your calendar with reminders.
+                      </p>
+                    </div>
+                  </div>
+                  <button onClick={connect} disabled={authLoading}
+                    className="flex items-center gap-3 w-full rounded-xl px-4 py-3.5 text-sm font-medium transition-all hover:opacity-90"
+                    style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-primary)' }}>
+                    {authLoading
+                      ? <div className="w-4 h-4 border border-white/20 border-t-white rounded-full animate-spin" />
+                      : <svg width="18" height="18" viewBox="0 0 24 24" className="shrink-0">
+                          <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                          <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                          <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+                          <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                        </svg>}
+                    <span className="flex-1">{authLoading ? 'Opening Google sign-in…' : 'Connect Google Account'}</span>
+                    <ChevronRight size={14} style={{ color: 'var(--text-muted)' }} />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Push to calendar */}
+          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+            <div className="flex flex-wrap items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(124,92,252,0.12)', border: '1px solid rgba(124,92,252,0.2)' }}>
+                <Plus size={13} style={{ color: '#7C5CFC' }} />
+              </div>
+              <p className="text-sm font-semibold flex-1" style={{ color: 'var(--text-primary)' }}>Push to Google Calendar</p>
+              <div className="flex items-center gap-2">
+                {entries.length > 0 && (
+                  <>
+                    <button onClick={() => setEntries((p) => p.map((e) => ({ ...e, selected: true })))}
+                      className="text-[11px] font-semibold px-2.5 py-1 rounded-lg" style={{ color: '#7C5CFC' }}>
+                      All
+                    </button>
+                    <button onClick={() => setEntries((p) => p.map((e) => ({ ...e, selected: false })))}
+                      className="text-[11px] font-semibold px-2.5 py-1 rounded-lg" style={{ color: 'var(--text-muted)' }}>
+                      None
+                    </button>
+                  </>
+                )}
+                <button onClick={pushToCalendar} disabled={!token || pushing || selectedCount === 0}
+                  className="flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-xl transition-all hover:opacity-90 disabled:opacity-40"
+                  style={{ background: 'linear-gradient(135deg,#7C5CFC,#4F8EF7)', color: '#fff' }}>
+                  {pushing
+                    ? <><div className="w-3 h-3 border border-white/30 border-t-white rounded-full animate-spin" /> Adding…</>
+                    : <><Plus size={13} /> Add {selectedCount} to Calendar</>}
+                </button>
+              </div>
+            </div>
+
+            <div className="p-5 flex flex-col gap-3">
+              {pushResult && (
+                <div className="flex items-center gap-3 rounded-xl px-4 py-3"
+                  style={{ background: 'rgba(52,211,153,0.07)', border: '1px solid rgba(52,211,153,0.18)' }}>
+                  <CheckCircle2 size={15} style={{ color: '#34D399' }} className="shrink-0" />
+                  <p className="text-sm font-medium" style={{ color: '#6EE7B7' }}>
+                    {pushResult.created} of {pushResult.total} events added
+                    {pushResult.failed > 0 && <span style={{ color: '#F87171' }}> · {pushResult.failed} failed</span>}
+                  </p>
+                </div>
+              )}
+              {pushError && (
+                <div className="flex items-start gap-3 rounded-xl px-4 py-3"
+                  style={{ background: 'rgba(248,113,113,0.07)', border: '1px solid rgba(248,113,113,0.18)' }}>
+                  <AlertCircle size={15} style={{ color: '#F87171' }} className="shrink-0 mt-0.5" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium" style={{ color: '#FCA5A5' }}>Push failed</p>
+                    <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{pushError}</p>
+                  </div>
+                  <button onClick={connect} className="text-xs font-semibold shrink-0 px-2.5 py-1 rounded-lg"
+                    style={{ background: 'rgba(248,113,113,0.1)', color: '#F87171', border: '1px solid rgba(248,113,113,0.2)' }}>
+                    Reconnect
+                  </button>
+                </div>
+              )}
+
+              {loading && (
+                <div className="flex flex-col gap-2">
+                  {[...Array(4)].map((_, i) => <div key={i} className="h-14 rounded-xl skeleton" />)}
+                </div>
+              )}
+              {error && !loading && (
+                <div className="flex flex-col items-center gap-3 py-8 text-center">
+                  <AlertCircle size={24} style={{ color: '#F87171' }} />
+                  <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>{error}</p>
+                  <button onClick={retry} className="text-sm font-semibold" style={{ color: '#7C5CFC' }}>Retry</button>
+                </div>
+              )}
+
+              {ctx && !loading && entries.length > 0 && (
+                <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border-subtle)' }}>
+                  <div className="flex items-center gap-2 px-4 py-2.5" style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-subtle)' }}>
+                    <Clock size={12} style={{ color: 'var(--text-muted)' }} />
+                    <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                      {entries.length} events ready
+                    </span>
+                  </div>
+                  <div style={{ maxHeight: '360px', overflowY: 'auto' }}>
+                    {entries.map((entry) => (
+                      <EntryRow key={entry.id} entry={entry} onToggle={toggleEntry} pushed={pushedIds.has(entry.id)} />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {!token && !loading && (
+                <p className="text-xs text-center py-4" style={{ color: 'var(--text-muted)' }}>
+                  Connect your Google account above to enable calendar push.
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Google app connections */}
+          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+            <div className="flex items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(79,142,247,0.12)', border: '1px solid rgba(79,142,247,0.2)' }}>
+                <Zap size={13} style={{ color: '#4F8EF7' }} />
+              </div>
+              <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Google App Connections</p>
+            </div>
+            <div className="p-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {GOOGLE_APPS.map((app) => (
+                  <div key={app.name} className="rounded-xl p-3.5"
+                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2">
+                        <div className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"
+                          style={{ background: `${app.color}18` }}>
+                          <app.icon size={13} style={{ color: app.color }} />
+                        </div>
+                        <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>{app.name}</p>
+                      </div>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0"
+                        style={app.live && token
+                          ? { background: 'rgba(52,211,153,0.12)', color: '#34D399', border: '1px solid rgba(52,211,153,0.2)' }
+                          : app.live
+                          ? { background: 'rgba(251,191,36,0.1)', color: '#FBBF24', border: '1px solid rgba(251,191,36,0.2)' }
+                          : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}>
+                        {app.live ? (token ? 'Active' : 'Connect') : 'Soon'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>{app.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Agentic capabilities */}
+          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+            <div className="flex items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(34,211,238,0.12)', border: '1px solid rgba(34,211,238,0.2)' }}>
+                <Zap size={13} style={{ color: '#22D3EE' }} />
+              </div>
+              <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Agentic Capabilities</p>
+            </div>
+            <div className="p-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {AGENTIC_FEATURES.map((item) => (
+                  <div key={item.title} className="rounded-xl p-3.5"
+                    style={{ background: 'var(--bg-elevated)', border: `1px solid ${item.active ? 'rgba(52,211,153,0.15)' : 'var(--border-subtle)'}` }}>
+                    <div className="flex items-start justify-between gap-2 mb-1.5">
+                      <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>{item.title}</p>
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0"
+                        style={item.active
+                          ? { background: 'rgba(52,211,153,0.12)', color: '#34D399', border: '1px solid rgba(52,211,153,0.2)' }
+                          : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}>
+                        {item.active ? 'Active' : 'Roadmap'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>{item.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+        </div>
       </div>
     </AppShell>
   )

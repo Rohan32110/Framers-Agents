@@ -46,7 +46,7 @@ export default function LoginPage() {
         </div>
 
         {/* Card */}
-        <div className="bg-white rounded-2xl border border-border p-7 card-shadow-md flex flex-col gap-6">
+        <div className="bg-white rounded-lg border border-border p-7 card-shadow-md flex flex-col gap-6">
           <div>
             <h2 className="text-xl font-bold text-foreground mb-1">Welcome back</h2>
             <p className="text-sm text-muted-foreground">Sign in with your Framedit account</p>

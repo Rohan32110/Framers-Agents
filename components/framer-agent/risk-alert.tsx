@@ -8,15 +8,15 @@ interface RiskAlertProps {
   ctx: StudentContext
 }
 
-interface Alert {
+export interface Alert {
   id: string
   level: 'red' | 'amber'
   message: string
 }
 
-export function RiskAlert({ ctx }: RiskAlertProps) {
+/** Compute the proactive risk alerts for a student. Shared by Home & Notifications. */
+export function computeAlerts(ctx: StudentContext): Alert[] {
   const alerts: Alert[] = []
-
   const events = ctx.upcomingEvents ?? []
   const courses = ctx.courses ?? []
 
@@ -52,6 +52,11 @@ export function RiskAlert({ ctx }: RiskAlertProps) {
       })
     })
 
+  return alerts
+}
+
+export function RiskAlert({ ctx }: RiskAlertProps) {
+  const alerts = computeAlerts(ctx)
   const [dismissed, setDismissed] = useState<Set<string>>(new Set())
   const visible = alerts.filter((a) => !dismissed.has(a.id))
   if (visible.length === 0) return null

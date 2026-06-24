@@ -1,7 +1,7 @@
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { getStudentContext } from '@/lib/agent/context'
-import { groq } from '@/lib/groq'
+import { groqWithFallback } from '@/lib/groq'
 import { firstNameOf } from '@/lib/utils'
 
 export async function GET() {
@@ -33,8 +33,7 @@ Days remaining in semester: ${ctx.semester?.daysRemaining ?? 'unknown'}
 
   let briefing = ''
   try {
-    const response = await groq.chat.completions.create({
-      model: 'llama-3.3-70b-versatile',
+    const response = await groqWithFallback({
       messages: [
         {
           role: 'system',

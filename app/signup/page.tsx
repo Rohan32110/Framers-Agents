@@ -42,7 +42,7 @@ export default function SignupPage() {
       <div className="w-full max-w-sm flex flex-col gap-8">
         {/* Logo */}
         <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-[#6C63FF] flex items-center justify-center text-white font-bold text-xl shadow-xl shadow-[#6C63FF]/30">
+          <div className="w-12 h-12 rounded-lg bg-[#6C63FF] flex items-center justify-center text-white font-bold text-xl shadow-xl shadow-[#6C63FF]/30">
             F
           </div>
           <div className="text-center">

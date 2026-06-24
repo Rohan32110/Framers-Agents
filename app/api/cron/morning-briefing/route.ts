@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
 import { getStudentContext } from '@/lib/agent/context'
 import { webpush } from '@/lib/web-push'
-import { groq } from '@/lib/groq'
+import { groqWithFallback } from '@/lib/groq'
 import { firstNameOf } from '@/lib/utils'
 import { isAuthorizedCron } from '@/lib/cron-auth'
 
@@ -36,8 +36,7 @@ export async function GET(request: Request) {
       let briefing = `You have ${urgentCount} urgent item${urgentCount !== 1 ? 's' : ''} today. Tap to see your plan.`
 
       try {
-        const response = await groq.chat.completions.create({
-          model: 'llama-3.3-70b-versatile',
+        const response = await groqWithFallback({
           messages: [
             {
               role: 'user',

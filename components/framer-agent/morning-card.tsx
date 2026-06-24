@@ -84,7 +84,7 @@ export function MorningCard({ firstName, urgentExams, lowProgressCourses, onDism
   }
 
   return (
-    <div className="mb-4 rounded-2xl border border-[#E8E8EC] bg-white overflow-hidden shadow-sm">
+    <div className="mb-4 rounded-lg border border-[#E8E8EC] bg-white overflow-hidden shadow-sm">
       {/* Header */}
       <div className="px-4 pt-4 pb-3 border-b border-[#E8E8EC] bg-[#F7F7F8]">
         <div className="flex items-center gap-2.5">

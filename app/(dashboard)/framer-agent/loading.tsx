@@ -21,19 +21,19 @@ export default function FramerAgentLoading() {
         {/* Snapshot cards skeleton */}
         <div className="flex gap-3 overflow-hidden">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="shrink-0 w-48 h-28 rounded-2xl bg-muted animate-pulse" />
+            <div key={i} className="shrink-0 w-48 h-28 rounded-lg bg-muted animate-pulse" />
           ))}
         </div>
 
         {/* Course grid skeleton */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="h-24 rounded-2xl bg-muted animate-pulse" />
+            <div key={i} className="h-24 rounded-lg bg-muted animate-pulse" />
           ))}
         </div>
 
         {/* Timeline skeleton */}
-        <div className="rounded-2xl bg-white border border-border overflow-hidden">
+        <div className="rounded-lg bg-white border border-border overflow-hidden">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="flex items-center gap-3 px-4 py-3 border-b border-border last:border-0">
               <div className="w-2 h-2 rounded-full bg-muted animate-pulse" />

@@ -6,17 +6,14 @@ import { createFrameditClient } from '@/lib/framedit-client'
 import { AppShell } from '@/components/framer-agent/app-shell'
 import { useStudentData } from '@/hooks/use-student-data'
 import { daysUntilDate } from '@/lib/utils'
+import Image from 'next/image'
 import {
   LogOut, User, Bell, Calendar, BookOpen, ExternalLink, CheckCircle,
-  Clock, Plus, Trash2, AlertTriangle, Save, Mail, BarChart2
+  Clock, Plus, Trash2, AlertTriangle, Save, Mail, BarChart2, Settings,
+  Send, Loader2, ChevronRight, Zap
 } from 'lucide-react'
 
-// ── Types ──────────────────────────────────────────────────────────────────────
-
-interface ExamOverride {
-  courseCode: string
-  date: string
-}
+interface ExamOverride { courseCode: string; date: string }
 
 interface StudySettingsState {
   studyHoursPerDay: number
@@ -25,157 +22,175 @@ interface StudySettingsState {
   morningEmailEnabled: boolean
   morningEmailAddress: string
   examDateOverrides: ExamOverride[]
+  calendarAutoPushEnabled: boolean
 }
 
-// ── Section wrapper ───────────────────────────────────────────────────────────
+// ── Primitives ────────────────────────────────────────────────────────────────
 
-function SettingSection({
-  icon: Icon,
-  title,
-  subtitle,
-  children,
-}: {
-  icon: React.ElementType
-  title: string
-  subtitle?: string
-  children: React.ReactNode
-}) {
+function Toggle({ on, onToggle, disabled }: { on: boolean; onToggle: () => void; disabled?: boolean }) {
   return (
-    <section className="bg-white border border-border rounded-2xl overflow-hidden">
-      <div className="flex items-start gap-3 px-5 py-4 border-b border-border bg-muted/30">
-        <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
-          <Icon size={14} className="text-primary" />
-        </div>
-        <div>
-          <p className="text-foreground text-sm font-semibold">{title}</p>
-          {subtitle && <p className="text-muted-foreground text-xs mt-0.5">{subtitle}</p>}
-        </div>
-      </div>
-      <div className="p-5">{children}</div>
-    </section>
+    <button type="button" onClick={onToggle} disabled={disabled}
+      className="relative w-11 h-6 rounded-full transition-all duration-300 shrink-0 disabled:opacity-40"
+      style={{ background: on ? 'linear-gradient(135deg,#7C5CFC,#4F8EF7)' : 'rgba(255,255,255,0.1)', boxShadow: on ? '0 0 14px rgba(124,92,252,0.4)' : 'none' }}
+      role="switch" aria-checked={on}>
+      <span className="absolute top-1 w-4 h-4 rounded-full bg-white shadow transition-transform duration-300"
+        style={{ left: on ? 'calc(100% - 1.25rem)' : '0.25rem' }} />
+    </button>
   )
 }
 
-// ── Feasibility analyser ──────────────────────────────────────────────────────
+function Label({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="text-[10px] font-bold uppercase tracking-[0.12em] mb-1.5" style={{ color: 'var(--text-muted)' }}>
+      {children}
+    </p>
+  )
+}
 
-function FeasibilityAlert({
-  ctx,
-  hoursPerDay,
-  examOverrides,
-}: {
+function FieldInput({ label, hint, ...props }: { label: string; hint?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div>
+      <Label>{label}</Label>
+      <input {...props}
+        className="w-full rounded-xl px-3 py-2.5 text-sm focus:outline-none transition-all"
+        style={{ background: 'var(--bg-input)', border: '1px solid var(--border-mid)', color: 'var(--text-primary)' }} />
+      {hint && <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>{hint}</p>}
+    </div>
+  )
+}
+
+function SectionCard({ icon: Icon, color, title, subtitle, children, action }: {
+  icon: React.ElementType; color: string; title: string; subtitle?: string
+  children: React.ReactNode; action?: React.ReactNode
+}) {
+  return (
+    <div className="rounded-lg overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+      <div className="flex items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
+        <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
+          style={{ background: `${color}18`, border: `1px solid ${color}28` }}>
+          <Icon size={13} style={{ color }} />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold leading-tight" style={{ color: 'var(--text-primary)' }}>{title}</p>
+          {subtitle && <p className="text-xs mt-0.5 leading-snug" style={{ color: 'var(--text-muted)' }}>{subtitle}</p>}
+        </div>
+        {action}
+      </div>
+      <div className="p-5">{children}</div>
+    </div>
+  )
+}
+
+function StatusChip({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
+      style={ok
+        ? { background: 'rgba(52,211,153,0.12)', color: '#34D399', border: '1px solid rgba(52,211,153,0.2)' }
+        : { background: 'rgba(255,255,255,0.06)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}>
+      {label}
+    </span>
+  )
+}
+
+// ── Feasibility ───────────────────────────────────────────────────────────────
+
+function FeasibilityAlert({ ctx, hoursPerDay, examOverrides }: {
   ctx: ReturnType<typeof useStudentData>['ctx']
   hoursPerDay: number
   examOverrides: ExamOverride[]
 }) {
   if (!ctx || ctx.courses.length === 0) return null
 
-  const alerts: Array<{ course: string; daysLeft: number; hoursNeeded: number; possible: boolean }> = []
-
+  const alerts: { course: string; daysLeft: number; hoursNeeded: number; possible: boolean }[] = []
   ctx.courses.forEach((course) => {
     const incomplete = (course.topics ?? []).filter((t) => !t.completed).length
     if (incomplete === 0) return
-
-    // Find exam date: check override first, then upcomingEvents
     let examDate: Date | null = null
     const override = examOverrides.find((o) => o.courseCode === course.code)
-    if (override?.date) {
-      examDate = new Date(override.date)
-    } else {
+    if (override?.date) { examDate = new Date(override.date) }
+    else {
       const event = ctx.upcomingEvents?.find(
-        (e) => (e.eventType === 'exam' || e.eventType === 'ct') &&
-          e.description.toLowerCase().includes(course.code.toLowerCase())
+        (e) => (e.eventType === 'exam' || e.eventType === 'ct') && e.description.toLowerCase().includes(course.code.toLowerCase())
       )
       if (event?.date) examDate = new Date(event.date)
     }
-
     if (!examDate) return
     const daysLeft = daysUntilDate(examDate)
     if (daysLeft <= 0) return
-
-    // Rough estimate: 30 min per subtopic
-    const hoursNeeded = incomplete * 0.5
-    const availableHours = daysLeft * hoursPerDay
-    alerts.push({ course: course.code, daysLeft, hoursNeeded, possible: availableHours >= hoursNeeded })
+    alerts.push({ course: course.code, daysLeft, hoursNeeded: incomplete * 0.5, possible: daysLeft * hoursPerDay >= incomplete * 0.5 })
   })
 
   if (alerts.length === 0) return null
-
-  const danger = alerts.filter((a) => !a.possible)
-  const safe = alerts.filter((a) => a.possible)
-
   return (
-    <div className="flex flex-col gap-2">
-      {danger.map((a) => (
-        <div key={a.course} className="flex items-start gap-3 bg-red-50 border border-red-200 rounded-xl px-4 py-3">
-          <AlertTriangle size={15} className="text-red-500 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-sm font-semibold text-red-700">{a.course}: Not enough study time</p>
-            <p className="text-xs text-red-600 mt-0.5">
-              Need ~{a.hoursNeeded.toFixed(1)}h but only {(a.daysLeft * (hoursPerDay)).toFixed(1)}h available
-              ({a.daysLeft} days left). Add at least {Math.ceil((a.hoursNeeded - a.daysLeft * hoursPerDay) / a.daysLeft * 10) / 10}h/day more.
-            </p>
+    <div className="flex flex-col gap-1.5 mt-4">
+      <Label>Feasibility check</Label>
+      {alerts.map((a) => (
+        <div key={a.course} className="flex items-center gap-3 rounded-xl px-3 py-2.5"
+          style={a.possible
+            ? { background: 'rgba(52,211,153,0.07)', border: '1px solid rgba(52,211,153,0.18)' }
+            : { background: 'rgba(248,113,113,0.07)', border: '1px solid rgba(248,113,113,0.18)' }}>
+          {a.possible
+            ? <CheckCircle size={13} style={{ color: '#34D399' }} className="shrink-0" />
+            : <AlertTriangle size={13} style={{ color: '#F87171' }} className="shrink-0" />}
+          <div className="flex-1 min-w-0">
+            <span className="text-xs font-semibold" style={{ color: a.possible ? '#6EE7B7' : '#FCA5A5' }}>{a.course}</span>
+            <span className="text-xs ml-1.5" style={{ color: 'var(--text-muted)' }}>
+              {a.possible
+                ? `${a.daysLeft}d left · ${a.hoursNeeded.toFixed(1)}h needed · feasible`
+                : `Need ${a.hoursNeeded.toFixed(1)}h but only ${(a.daysLeft * hoursPerDay).toFixed(1)}h available`}
+            </span>
           </div>
-        </div>
-      ))}
-      {safe.map((a) => (
-        <div key={a.course} className="flex items-start gap-3 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3">
-          <CheckCircle size={15} className="text-emerald-500 shrink-0 mt-0.5" />
-          <p className="text-sm text-emerald-700">
-            <span className="font-semibold">{a.course}:</span> Feasible — {a.daysLeft} days, ~{a.hoursNeeded.toFixed(1)}h needed
-          </p>
         </div>
       ))}
     </div>
   )
 }
 
-// ── Main page ─────────────────────────────────────────────────────────────────
+// ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function SettingsPage() {
   const { ctx, accessToken } = useStudentData()
   const router = useRouter()
-  const [signingOut, setSigningOut] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [sendingEmail, setSendingEmail] = useState(false)
+  const [emailResult, setEmailResult] = useState<{ ok?: boolean; error?: string } | null>(null)
+  const [googleConnected, setGoogleConnected] = useState(false)
+  const [newOverride, setNewOverride] = useState<ExamOverride>({ courseCode: '', date: '' })
+  const isLocalhost = typeof window !== 'undefined' && window.location.hostname === 'localhost'
 
   const [settings, setSettings] = useState<StudySettingsState>({
     studyHoursPerDay: 1.0,
-    preferredStartTime: '08:00',
-    morningBriefingTime: '08:00',
+    preferredStartTime: '09:00',
+    morningBriefingTime: '09:00',
     morningEmailEnabled: false,
     morningEmailAddress: '',
     examDateOverrides: [],
+    calendarAutoPushEnabled: false,
   })
-  const [newOverride, setNewOverride] = useState<ExamOverride>({ courseCode: '', date: '' })
-  const [googleConnected, setGoogleConnected] = useState(false)
 
-  // Load settings from API on mount
   const loadSettings = useCallback(async () => {
     if (!accessToken) return
     try {
-      const res = await fetch('/api/study-settings', {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      })
+      const res = await fetch('/api/study-settings', { headers: { Authorization: `Bearer ${accessToken}` } })
       if (res.ok) {
         const data = await res.json()
         setSettings({
           studyHoursPerDay: data.studyHoursPerDay ?? 1.0,
-          preferredStartTime: data.preferredStartTime ?? '08:00',
-          morningBriefingTime: data.morningBriefingTime ?? '08:00',
+          preferredStartTime: data.preferredStartTime ?? '09:00',
+          morningBriefingTime: data.morningBriefingTime ?? '09:00',
           morningEmailEnabled: data.morningEmailEnabled ?? false,
           morningEmailAddress: data.morningEmailAddress ?? '',
           examDateOverrides: data.examDateOverrides ?? [],
+          calendarAutoPushEnabled: data.calendarAutoPushEnabled ?? false,
         })
         setGoogleConnected(!!data.googleTokens)
       }
-    } catch {
-      // Use defaults
-    }
+    } catch { /* use defaults */ }
   }, [accessToken])
 
-  useEffect(() => {
-    loadSettings()
-  }, [loadSettings])
+  useEffect(() => { loadSettings() }, [loadSettings])
 
   async function saveSettings() {
     if (!accessToken) return
@@ -183,19 +198,12 @@ export default function SettingsPage() {
     try {
       await fetch('/api/study-settings', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify(settings),
       })
       setSaved(true)
-      setTimeout(() => setSaved(false), 2500)
-    } catch {
-      // ignore
-    } finally {
-      setSaving(false)
-    }
+      setTimeout(() => setSaved(false), 3000)
+    } catch { /* ignore */ } finally { setSaving(false) }
   }
 
   async function handleSignOut() {
@@ -204,357 +212,405 @@ export default function SettingsPage() {
       const supabase = createFrameditClient()
       await supabase.auth.signOut()
       router.replace('/login')
-    } catch {
-      setSigningOut(false)
-    }
+    } catch { setSigningOut(false) }
+  }
+
+  async function sendEmailNow() {
+    if (!accessToken) return
+    setSendingEmail(true)
+    setEmailResult(null)
+    try {
+      const res = await fetch('/api/agent/send-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ to: settings.morningEmailAddress || undefined }),
+      })
+      const data = await res.json()
+      if (res.ok) { setEmailResult({ ok: true }); setTimeout(() => setEmailResult(null), 5000) }
+      else { setEmailResult({ error: data.detail ?? data.error ?? 'Failed to send' }) }
+    } catch { setEmailResult({ error: 'Network error' }) }
+    finally { setSendingEmail(false) }
   }
 
   function addExamOverride() {
     if (!newOverride.courseCode || !newOverride.date) return
-    setSettings((s) => ({
-      ...s,
-      examDateOverrides: [...s.examDateOverrides, { ...newOverride }],
-    }))
+    setSettings((s) => ({ ...s, examDateOverrides: [...s.examDateOverrides, { ...newOverride }] }))
     setNewOverride({ courseCode: '', date: '' })
   }
 
-  function removeOverride(i: number) {
-    setSettings((s) => ({
-      ...s,
-      examDateOverrides: s.examDateOverrides.filter((_, idx) => idx !== i),
-    }))
-  }
-
-  const minHours = 0.5
-  const hrsDisplay = settings.studyHoursPerDay < minHours ? minHours : settings.studyHoursPerDay
+  const hrs = Math.max(settings.studyHoursPerDay, 0.5)
+  const briefingTimeLabel = settings.morningBriefingTime
+    ? new Date(`2000-01-01T${settings.morningBriefingTime}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
+    : '—'
 
   return (
     <AppShell>
-      <div className="p-5 md:p-8 flex flex-col gap-5 pb-28 md:pb-10 max-w-2xl">
-        <header>
-          <h1 className="text-xl font-bold text-foreground">Settings</h1>
-          <p className="text-muted-foreground text-sm mt-1">Manage your Framer Agent preferences and automations</p>
-        </header>
+      <div className="min-h-full flex flex-col">
 
-        {/* Account */}
-        <SettingSection icon={User} title="Account">
-          <div className="flex flex-col gap-1">
-            <p className="text-foreground text-sm font-medium">
-              {ctx?.student?.fullName ?? ctx?.student?.name ?? '—'}
-            </p>
-            <p className="text-muted-foreground text-xs">{ctx?.student?.email ?? '—'}</p>
-            <p className="text-muted-foreground text-xs mt-1.5 flex gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1 bg-muted rounded-full px-2 py-0.5">
-                {ctx?.student?.department}
-              </span>
-              <span className="inline-flex items-center gap-1 bg-muted rounded-full px-2 py-0.5">
-                Semester {ctx?.student?.semester}
-              </span>
-              <span className="inline-flex items-center gap-1 bg-muted rounded-full px-2 py-0.5">
-                {ctx?.student?.section}
-              </span>
-              {ctx?.student?.cgpa && (
-                <span className="inline-flex items-center gap-1 bg-muted rounded-full px-2 py-0.5">
-                  CGPA {ctx.student.cgpa}
-                </span>
-              )}
-            </p>
-          </div>
-        </SettingSection>
+        {/* ── Page header ───────────────────────────────────────────────── */}
+        <div className="page-hero relative overflow-hidden px-5 py-7 md:px-8 md:py-9 shrink-0"
+          style={{ background: 'linear-gradient(135deg, #0F1020 0%, #12102A 60%, #0F1120 100%)', borderBottom: '1px solid var(--border-subtle)' }}>
+          {/* ambient glows */}
+          <div className="pointer-events-none absolute -top-12 -right-8 w-56 h-56 rounded-full opacity-25"
+            style={{ background: 'radial-gradient(circle, rgba(124,92,252,0.5) 0%, transparent 70%)', filter: 'blur(40px)' }} />
+          <div className="pointer-events-none absolute bottom-0 left-1/4 w-40 h-40 rounded-full opacity-10"
+            style={{ background: 'radial-gradient(circle, rgba(79,142,247,0.6) 0%, transparent 70%)', filter: 'blur(30px)' }} />
+          <div className="pointer-events-none absolute inset-0 opacity-[0.025]"
+            style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.5) 1px, transparent 1px), linear-gradient(90deg,rgba(255,255,255,0.5) 1px,transparent 1px)', backgroundSize: '28px 28px' }} />
 
-        {/* Study Timeline */}
-        <SettingSection
-          icon={Clock}
-          title="Study Timeline"
-          subtitle="Set your daily study hours. The agent uses this to build realistic plans and warn you if you won't finish in time."
-        >
-          <div className="flex flex-col gap-5">
-            {/* Hours per day slider */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="text-sm font-medium text-foreground">Study hours per day</label>
-                <span className="text-sm font-bold text-primary px-2.5 py-0.5 bg-primary/8 rounded-full">
-                  {hrsDisplay}h / day
-                </span>
-              </div>
-              <input
-                type="range"
-                min={0.5}
-                max={12}
-                step={0.5}
-                value={hrsDisplay}
-                onChange={(e) => setSettings((s) => ({ ...s, studyHoursPerDay: parseFloat(e.target.value) }))}
-                className="w-full accent-primary"
-              />
-              <div className="flex justify-between text-[11px] text-muted-foreground mt-1">
-                <span>30 min (min)</span>
-                <span>6h</span>
-                <span>12h (max)</span>
-              </div>
-              {settings.studyHoursPerDay < minHours && (
-                <p className="text-xs text-amber-600 mt-2 flex items-center gap-1.5">
-                  <AlertTriangle size={12} />
-                  Minimum is 30 minutes per day. The agent cannot make a plan with less.
-                </p>
-              )}
-            </div>
+          <div className="relative flex items-center gap-5 max-w-3xl">
+            <div className="flex-1">
+              <p className="hero-eyebrow text-[10px] font-bold uppercase tracking-[0.14em] mb-2" style={{ color: '#A78BFA' }}>Preferences</p>
+              <h1 className="text-2xl md:text-3xl font-bold text-white mb-1.5 leading-tight" style={{ fontFamily: 'var(--font-display)' }}>
+                Settings
+              </h1>
+              <p className="text-sm max-w-md leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                Configure your study schedule, daily briefing time, exam dates, and integrations.
+              </p>
 
-            {/* Preferred start time */}
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="text-xs font-medium text-muted-foreground block mb-1.5">
-                  Preferred start time
-                </label>
-                <input
-                  type="time"
-                  value={settings.preferredStartTime}
-                  onChange={(e) => setSettings((s) => ({ ...s, preferredStartTime: e.target.value }))}
-                  className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-medium text-muted-foreground block mb-1.5">
-                  Morning briefing time
-                </label>
-                <input
-                  type="time"
-                  value={settings.morningBriefingTime}
-                  onChange={(e) => setSettings((s) => ({ ...s, morningBriefingTime: e.target.value }))}
-                  className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-              </div>
-            </div>
-
-            {/* Feasibility analysis */}
-            {ctx && (
-              <div>
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-widest mb-2">
-                  Feasibility analysis
-                </p>
-                <FeasibilityAlert
-                  ctx={ctx}
-                  hoursPerDay={hrsDisplay}
-                  examOverrides={settings.examDateOverrides}
-                />
-                {ctx.courses.every((c) => {
-                  const event = ctx.upcomingEvents?.find(
-                    (e) => e.description.toLowerCase().includes(c.code.toLowerCase())
-                  )
-                  return !event
-                }) && settings.examDateOverrides.length === 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    Add exam dates below to see whether your study time is sufficient.
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        </SettingSection>
-
-        {/* Manual exam dates */}
-        <SettingSection
-          icon={BarChart2}
-          title="Exam Date Overrides"
-          subtitle="Manually set exam dates per course. The agent uses these for feasibility checks and daily plan prioritisation."
-        >
-          <div className="flex flex-col gap-3">
-            {settings.examDateOverrides.length > 0 && (
-              <ul className="flex flex-col gap-1.5">
-                {settings.examDateOverrides.map((o, i) => (
-                  <li key={i} className="flex items-center gap-3 bg-muted/40 rounded-xl px-3 py-2">
-                    <span className="text-sm font-medium text-foreground flex-1">{o.courseCode}</span>
-                    <span className="text-xs text-muted-foreground">{new Date(o.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-                    <button onClick={() => removeOverride(i)} className="text-muted-foreground hover:text-red-500 transition-colors">
-                      <Trash2 size={13} />
-                    </button>
-                  </li>
+              {/* Quick-stats row */}
+              <div className="flex flex-wrap items-center gap-2 mt-4">
+                {[
+                  { label: 'Study / day', value: `${hrs}h`, color: '#A78BFA' },
+                  { label: 'Google', value: googleConnected ? 'Connected' : 'Off', color: googleConnected ? '#34D399' : '#F87171' },
+                  { label: 'Email', value: settings.morningEmailEnabled ? briefingTimeLabel : 'Off', color: settings.morningEmailEnabled ? '#22D3EE' : '#64748B' },
+                  { label: 'Overrides', value: String(settings.examDateOverrides.length), color: '#FBBF24' },
+                ].map((s) => (
+                  <div key={s.label} className="flex items-center gap-1.5 rounded-full px-2.5 py-1"
+                    style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.09)' }}>
+                    <span className="text-xs font-bold" style={{ color: s.color }}>{s.value}</span>
+                    <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{s.label}</span>
+                  </div>
                 ))}
-              </ul>
-            )}
+              </div>
+            </div>
+            <div className="hidden md:block shrink-0 relative">
+              <div className="absolute inset-0 rounded-full opacity-30 animate-pulse-slow"
+                style={{ background: 'radial-gradient(circle, rgba(124,92,252,0.5) 0%, transparent 70%)', filter: 'blur(16px)' }} />
+              <div className="relative w-20 h-20">
+                <Image src="/frameragent.png" alt="Framer" fill className="object-contain animate-float"
+                  style={{ filter: 'drop-shadow(0 0 14px rgba(124,92,252,0.45))' }} />
+              </div>
+            </div>
+          </div>
+        </div>
 
-            <div className="flex gap-2 items-end">
-              <div className="flex-1">
-                <label className="text-xs font-medium text-muted-foreground block mb-1">Course code</label>
-                <input
-                  type="text"
-                  placeholder={ctx?.courses?.[0]?.code ?? 'e.g. CSE301'}
-                  value={newOverride.courseCode}
-                  onChange={(e) => setNewOverride((n) => ({ ...n, courseCode: e.target.value.toUpperCase() }))}
-                  className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 placeholder:text-muted-foreground"
-                />
-              </div>
-              <div className="flex-1">
-                <label className="text-xs font-medium text-muted-foreground block mb-1">Exam date</label>
-                <input
-                  type="date"
-                  value={newOverride.date}
-                  onChange={(e) => setNewOverride((n) => ({ ...n, date: e.target.value }))}
-                  className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-                />
-              </div>
-              <button
-                onClick={addExamOverride}
-                disabled={!newOverride.courseCode || !newOverride.date}
-                className="flex items-center gap-1.5 bg-primary text-primary-foreground rounded-lg px-3 py-2 text-sm font-medium hover:bg-primary/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-              >
-                <Plus size={14} />
-                Add
+        {/* ── Body ─────────────────────────────────────────────────────── */}
+        <div className="flex-1 px-5 py-6 md:px-8 md:py-8 pb-28 md:pb-10 max-w-3xl w-full mx-auto flex flex-col gap-5">
+
+          {/* 1 ─ Account */}
+          <SectionCard icon={User} color="#7C5CFC" title="Account"
+            action={
+              <button onClick={handleSignOut} disabled={signingOut}
+                className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-all hover:opacity-80"
+                style={{ background: 'rgba(248,113,113,0.1)', color: '#F87171', border: '1px solid rgba(248,113,113,0.2)' }}>
+                <LogOut size={11} /> {signingOut ? 'Signing out…' : 'Sign out'}
               </button>
+            }>
+            <div className="flex items-center gap-4">
+              <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-base font-bold"
+                style={{ background: 'linear-gradient(135deg,#7C5CFC,#4F8EF7)', color: '#fff' }}>
+                {(ctx?.student?.fullName ?? ctx?.student?.name ?? 'U')[0].toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                  {ctx?.student?.fullName ?? ctx?.student?.name ?? '—'}
+                </p>
+                <p className="text-xs truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>{ctx?.student?.email ?? '—'}</p>
+              </div>
             </div>
-
-            {ctx?.courses && ctx.courses.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mt-1">
-                {ctx.courses.map((c) => (
-                  <button
-                    key={c.code}
-                    onClick={() => setNewOverride((n) => ({ ...n, courseCode: c.code }))}
-                    className="text-xs px-2 py-1 rounded-full bg-muted hover:bg-primary/10 hover:text-primary text-muted-foreground transition-colors font-medium"
-                  >
-                    {c.code}
-                  </button>
+            {ctx?.student && (
+              <div className="flex flex-wrap gap-1.5 mt-3">
+                {[
+                  ctx.student.department,
+                  ctx.student.semester != null && `Semester ${ctx.student.semester}`,
+                  ctx.student.section,
+                  ctx.student.cgpa && `CGPA ${ctx.student.cgpa}`,
+                ].filter(Boolean).map((tag) => (
+                  <span key={String(tag)} className="text-[11px] font-medium px-2.5 py-0.5 rounded-full"
+                    style={{ background: 'rgba(124,92,252,0.1)', border: '1px solid rgba(124,92,252,0.18)', color: '#A78BFA' }}>
+                    {tag}
+                  </span>
                 ))}
               </div>
             )}
-          </div>
-        </SettingSection>
+          </SectionCard>
 
-        {/* Morning email */}
-        <SettingSection
-          icon={Mail}
-          title="Morning Study Briefing"
-          subtitle="Get an automated email at your chosen time every morning with today's study plan, urgent deadlines, and progress."
-        >
-          <div className="flex flex-col gap-4">
-            <label className="flex items-center gap-3 cursor-pointer">
-              <div
-                onClick={() => setSettings((s) => ({ ...s, morningEmailEnabled: !s.morningEmailEnabled }))}
-                className={`relative w-10 h-6 rounded-full transition-colors ${
-                  settings.morningEmailEnabled ? 'bg-primary' : 'bg-muted'
-                }`}
-              >
-                <span
-                  className={`absolute top-1 w-4 h-4 rounded-full bg-white shadow transition-transform ${
-                    settings.morningEmailEnabled ? 'translate-x-5' : 'translate-x-1'
-                  }`}
-                />
-              </div>
-              <span className="text-sm font-medium text-foreground">
-                {settings.morningEmailEnabled ? 'Daily email enabled' : 'Daily email disabled'}
-              </span>
-            </label>
-
-            {settings.morningEmailEnabled && (
+          {/* 2 ─ Study Schedule */}
+          <SectionCard icon={Clock} color="#4F8EF7" title="Study Schedule"
+            subtitle="Daily hours and preferred start time — Framer uses these to build your plan">
+            <div className="flex flex-col gap-5">
+              {/* Hours slider */}
               <div>
-                <label className="text-xs font-medium text-muted-foreground block mb-1.5">
-                  Send briefing to
-                </label>
-                <input
-                  type="email"
-                  placeholder={ctx?.student?.email ?? 'your@email.com'}
-                  value={settings.morningEmailAddress}
-                  onChange={(e) => setSettings((s) => ({ ...s, morningEmailAddress: e.target.value }))}
-                  className="w-full border border-border rounded-lg px-3 py-2 text-sm bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 placeholder:text-muted-foreground"
-                />
-                <p className="text-xs text-muted-foreground mt-1.5">
-                  Email is sent at {settings.morningBriefingTime} every day. Change the time in Study Timeline above.
-                </p>
-              </div>
-            )}
-          </div>
-        </SettingSection>
-
-        {/* Google integrations */}
-        <SettingSection
-          icon={Calendar}
-          title="Google Integrations"
-          subtitle="Connect to automatically push study events to Google Calendar, save plans to Drive, and log progress in Sheets."
-        >
-          <div className="flex flex-col gap-4">
-            {googleConnected ? (
-              <div className="flex items-center gap-2 text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-sm">
-                <CheckCircle size={15} />
-                <span className="font-medium">Google account connected</span>
-              </div>
-            ) : (
-              <a
-                href="/api/auth/google"
-                className="flex items-center justify-center gap-2 w-full bg-white border border-border hover:border-primary/40 hover:bg-primary/3 text-foreground text-sm font-medium rounded-xl px-4 py-3 transition-colors"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-                  <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-                  <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
-                  <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-                </svg>
-                Connect Google Account
-                <ExternalLink size={13} className="text-muted-foreground ml-auto" />
-              </a>
-            )}
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
-                { name: 'Calendar', desc: 'Study blocks & exam dates', icon: Calendar },
-                { name: 'Gmail', desc: 'Morning briefings', icon: Mail },
-                { name: 'Drive', desc: 'Save syllabus & plans', icon: BookOpen },
-                { name: 'Sheets', desc: 'Progress tracking log', icon: BarChart2 },
-              ].map(({ name, desc, icon: Icon }) => (
-                <div
-                  key={name}
-                  className={`flex flex-col gap-1.5 rounded-xl border px-3 py-3 ${
-                    googleConnected
-                      ? 'border-emerald-200 bg-emerald-50/50'
-                      : 'border-border bg-muted/30'
-                  }`}
-                >
-                  <Icon size={15} className={googleConnected ? 'text-emerald-600' : 'text-muted-foreground'} />
-                  <span className={`text-xs font-semibold ${googleConnected ? 'text-emerald-700' : 'text-foreground'}`}>
-                    {name}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground leading-relaxed">{desc}</span>
-                  <span className={`text-[10px] font-medium mt-0.5 ${googleConnected ? 'text-emerald-600' : 'text-muted-foreground/60'}`}>
-                    {googleConnected ? 'Active' : 'Not connected'}
+                <div className="flex items-center justify-between mb-3">
+                  <Label>Study hours per day</Label>
+                  <span className="text-sm font-bold px-2.5 py-0.5 rounded-full"
+                    style={{ background: 'rgba(79,142,247,0.15)', color: '#93C5FD', border: '1px solid rgba(79,142,247,0.25)' }}>
+                    {hrs}h / day
                   </span>
                 </div>
-              ))}
+                <input type="range" min={0.5} max={12} step={0.5} value={hrs}
+                  onChange={(e) => setSettings((s) => ({ ...s, studyHoursPerDay: parseFloat(e.target.value) }))}
+                  className="w-full" style={{ accentColor: '#4F8EF7' }} />
+                <div className="flex justify-between text-[10px] mt-1" style={{ color: 'var(--text-muted)' }}>
+                  <span>30 min</span><span>6 h</span><span>12 h</span>
+                </div>
+              </div>
+
+              {/* Start time */}
+              <FieldInput label="Preferred study start time" type="time"
+                value={settings.preferredStartTime}
+                onChange={(e) => setSettings((s) => ({ ...s, preferredStartTime: e.target.value }))}
+                hint="Study blocks on your calendar and daily plan start from this time" />
+
+              <FeasibilityAlert ctx={ctx} hoursPerDay={hrs} examOverrides={settings.examDateOverrides} />
             </div>
-          </div>
-        </SettingSection>
+          </SectionCard>
 
-        {/* Notifications (existing push) */}
-        <SettingSection icon={Bell} title="Push Notifications">
-          <p className="text-muted-foreground text-sm">
-            Browser push notifications for urgent exam alerts. Available when the app is installed as a PWA.
-          </p>
-        </SettingSection>
+          {/* 3 ─ Morning Briefing */}
+          <SectionCard icon={Mail} color="#22D3EE" title="Morning Briefing"
+            subtitle="Framer emails a personalised study plan at your chosen time every day">
+            <div className="flex flex-col gap-4">
 
-        {/* Save button */}
-        <button
-          onClick={saveSettings}
-          disabled={saving}
-          className="flex items-center justify-center gap-2 w-full bg-primary text-primary-foreground rounded-2xl px-5 py-3.5 text-sm font-semibold hover:bg-primary/90 transition-colors disabled:opacity-60"
-        >
-          {saved ? (
-            <>
-              <CheckCircle size={16} />
-              Settings saved
-            </>
-          ) : (
-            <>
-              <Save size={16} />
-              {saving ? 'Saving...' : 'Save settings'}
-            </>
-          )}
-        </button>
+              {/* Main toggle */}
+              <label className="flex items-center justify-between cursor-pointer">
+                <div>
+                  <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Daily email briefing</p>
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Today&apos;s plan, urgent exams, progress summary</p>
+                </div>
+                <Toggle on={settings.morningEmailEnabled}
+                  onToggle={() => setSettings((s) => ({ ...s, morningEmailEnabled: !s.morningEmailEnabled }))} />
+              </label>
 
-        {/* Sign out */}
-        <button
-          onClick={handleSignOut}
-          disabled={signingOut}
-          className="flex items-center gap-3 w-full bg-white border border-red-200 text-red-600 hover:bg-red-50 rounded-2xl px-5 py-4 text-sm font-medium transition-colors disabled:opacity-50"
-        >
-          <LogOut size={16} />
-          {signingOut ? 'Signing out...' : 'Sign out'}
-        </button>
+              {settings.morningEmailEnabled && (
+                <>
+                  <div style={{ borderTop: '1px solid var(--border-subtle)' }} />
+
+                  {/* Time + address */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <Label>Send at (Asia/Dhaka)</Label>
+                      <div className="relative">
+                        <Clock size={13} className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: '#22D3EE' }} />
+                        <input type="time" value={settings.morningBriefingTime}
+                          onChange={(e) => setSettings((s) => ({ ...s, morningBriefingTime: e.target.value }))}
+                          className="w-full rounded-xl pl-9 pr-3 py-2.5 text-sm focus:outline-none"
+                          style={{ background: 'var(--bg-input)', border: '1px solid rgba(34,211,238,0.3)', color: 'var(--text-primary)' }} />
+                      </div>
+                      <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>Email arrives within 15 min of this time</p>
+                    </div>
+                    <FieldInput label="Send briefing to" type="email"
+                      placeholder={ctx?.student?.email ?? 'your@email.com'}
+                      value={settings.morningEmailAddress}
+                      onChange={(e) => setSettings((s) => ({ ...s, morningEmailAddress: e.target.value }))} />
+                  </div>
+
+                  {/* Schedule summary */}
+                  {settings.morningEmailAddress && (
+                    <div className="flex items-start gap-2.5 rounded-xl px-3.5 py-3"
+                      style={{ background: 'rgba(34,211,238,0.06)', border: '1px solid rgba(34,211,238,0.14)' }}>
+                      <Bell size={13} style={{ color: '#22D3EE' }} className="shrink-0 mt-0.5" />
+                      <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                        Framer will email{' '}
+                        <span style={{ color: '#22D3EE', fontWeight: 600 }}>{settings.morningEmailAddress}</span>{' '}
+                        every day at{' '}
+                        <span style={{ color: '#22D3EE', fontWeight: 600 }}>{briefingTimeLabel}</span>{' '}
+                        Dhaka time with your study plan.
+                        {isLocalhost && <span style={{ color: '#FBBF24' }}> (Deploy to Vercel for auto-send.)</span>}
+                      </p>
+                    </div>
+                  )}
+
+                  <div style={{ borderTop: '1px solid var(--border-subtle)' }} />
+
+                  {/* Manual send */}
+                  <div className="flex flex-col gap-2">
+                    <Label>Send now</Label>
+                    <button onClick={sendEmailNow} disabled={sendingEmail}
+                      className="flex items-center justify-center gap-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-60"
+                      style={{ background: 'rgba(34,211,238,0.1)', border: '1px solid rgba(34,211,238,0.22)', color: '#22D3EE' }}>
+                      {sendingEmail ? <><Loader2 size={14} className="animate-spin" /> Sending…</> : <><Send size={14} /> Send today&apos;s briefing now</>}
+                    </button>
+                    {emailResult?.ok && (
+                      <div className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs"
+                        style={{ background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.2)', color: '#6EE7B7' }}>
+                        <CheckCircle size={13} /> Email sent — check your inbox.
+                      </div>
+                    )}
+                    {emailResult?.error && (
+                      <div className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs"
+                        style={{ background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.2)', color: '#FCA5A5' }}>
+                        <AlertTriangle size={13} /> {emailResult.error}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </SectionCard>
+
+          {/* 4 ─ Exam Date Overrides */}
+          <SectionCard icon={BarChart2} color="#FBBF24" title="Exam Date Overrides"
+            subtitle="Manually pin exam dates per course — used for feasibility checks and priority ordering">
+            <div className="flex flex-col gap-3">
+              {settings.examDateOverrides.length > 0 && (
+                <ul className="flex flex-col gap-1.5">
+                  {settings.examDateOverrides.map((o, i) => (
+                    <li key={i} className="flex items-center gap-3 rounded-xl px-3.5 py-2.5"
+                      style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                      <span className="text-xs font-bold px-2 py-0.5 rounded-md"
+                        style={{ background: 'rgba(251,191,36,0.12)', color: '#FBBF24', border: '1px solid rgba(251,191,36,0.2)' }}>
+                        {o.courseCode}
+                      </span>
+                      <span className="flex-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                        {new Date(o.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                      </span>
+                      <button onClick={() => setSettings((s) => ({ ...s, examDateOverrides: s.examDateOverrides.filter((_, idx) => idx !== i) }))}
+                        className="transition-colors hover:text-red-400"
+                        style={{ color: 'var(--text-muted)' }}>
+                        <Trash2 size={13} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {settings.examDateOverrides.length === 0 && (
+                <p className="text-xs py-2" style={{ color: 'var(--text-muted)' }}>No overrides set — add one below.</p>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="flex-1">
+                  <FieldInput label="Course code" type="text"
+                    placeholder={ctx?.courses?.[0]?.code ?? 'e.g. CSE301'}
+                    value={newOverride.courseCode}
+                    onChange={(e) => setNewOverride((n) => ({ ...n, courseCode: e.target.value.toUpperCase() }))} />
+                </div>
+                <div className="flex-1">
+                  <FieldInput label="Exam date" type="date" value={newOverride.date}
+                    onChange={(e) => setNewOverride((n) => ({ ...n, date: e.target.value }))} />
+                </div>
+                <div className="sm:self-end">
+                  <button onClick={addExamOverride} disabled={!newOverride.courseCode || !newOverride.date}
+                    className="flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-40 w-full sm:w-auto justify-center"
+                    style={{ background: 'linear-gradient(135deg,#FBBF24,#F97316)', color: '#0F172A' }}>
+                    <Plus size={14} /> Add
+                  </button>
+                </div>
+              </div>
+
+              {ctx?.courses && ctx.courses.length > 0 && (
+                <div>
+                  <Label>Quick-fill</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ctx.courses.map((c) => (
+                      <button key={c.code} onClick={() => setNewOverride((n) => ({ ...n, courseCode: c.code }))}
+                        className="text-[11px] font-semibold px-2.5 py-1 rounded-full transition-all hover:opacity-80"
+                        style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-mid)', color: 'var(--text-secondary)' }}>
+                        {c.code}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </SectionCard>
+
+          {/* 5 ─ Google Integrations */}
+          <SectionCard icon={Calendar} color="#34D399" title="Google Integrations"
+            subtitle="Connect your Google account to push study events and receive briefings">
+            <div className="flex flex-col gap-4">
+              {/* Connection status */}
+              {googleConnected ? (
+                <div className="flex items-center gap-3 rounded-xl px-4 py-3"
+                  style={{ background: 'rgba(52,211,153,0.07)', border: '1px solid rgba(52,211,153,0.18)' }}>
+                  <CheckCircle size={15} style={{ color: '#34D399' }} />
+                  <div className="flex-1">
+                    <p className="text-sm font-semibold" style={{ color: '#6EE7B7' }}>Google account connected</p>
+                    <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Calendar push and email briefings are active</p>
+                  </div>
+                  <a href="/framer-agent/calendar" className="flex items-center gap-1 text-xs font-semibold" style={{ color: '#34D399' }}>
+                    Manage <ChevronRight size={12} />
+                  </a>
+                </div>
+              ) : (
+                <a href="/api/auth/google"
+                  className="flex items-center gap-3 w-full rounded-xl px-4 py-3.5 text-sm font-medium transition-all hover:opacity-90 group"
+                  style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-primary)' }}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
+                    <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+                    <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                    <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+                    <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                  </svg>
+                  <span className="flex-1">Connect Google Account</span>
+                  <ExternalLink size={13} style={{ color: 'var(--text-muted)' }} />
+                </a>
+              )}
+
+              {/* Auto-push toggle */}
+              <label className="flex items-center justify-between cursor-pointer">
+                <div>
+                  <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Auto-push study plan at 6:00 AM</p>
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Pushes today&apos;s blocks to Google Calendar daily (requires Google connected)</p>
+                </div>
+                <Toggle on={settings.calendarAutoPushEnabled} disabled={!googleConnected}
+                  onToggle={() => setSettings((s) => ({ ...s, calendarAutoPushEnabled: !s.calendarAutoPushEnabled }))} />
+              </label>
+
+              <div style={{ borderTop: '1px solid var(--border-subtle)' }} />
+
+              {/* App capability grid */}
+              <div>
+                <Label>Connected services</Label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { name: 'Calendar', desc: 'Study blocks & exams', icon: Calendar, live: true },
+                    { name: 'Email', desc: 'Morning briefings', icon: Mail, live: true },
+                    { name: 'Drive', desc: 'Syllabus & notes', icon: BookOpen, live: false },
+                    { name: 'Sheets', desc: 'Progress log', icon: BarChart2, live: false },
+                  ].map(({ name, desc, icon: Icon, live }) => (
+                    <div key={name} className="flex items-center gap-3 rounded-xl px-3.5 py-3"
+                      style={{
+                        background: live && googleConnected ? 'rgba(52,211,153,0.06)' : 'var(--bg-elevated)',
+                        border: live && googleConnected ? '1px solid rgba(52,211,153,0.16)' : '1px solid var(--border-subtle)',
+                      }}>
+                      <Icon size={14} style={{ color: live && googleConnected ? '#34D399' : 'var(--text-muted)' }} className="shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold" style={{ color: live && googleConnected ? '#6EE7B7' : 'var(--text-primary)' }}>{name}</p>
+                        <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{live ? desc : 'Coming soon'}</p>
+                      </div>
+                      <StatusChip ok={live && googleConnected} label={live ? (googleConnected ? 'Active' : 'Off') : 'Soon'} />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </SectionCard>
+
+          {/* 6 ─ Push Notifications */}
+          <SectionCard icon={Bell} color="#A78BFA" title="Push Notifications"
+            subtitle="Instant browser alerts for urgent exam reminders">
+            <div className="flex items-center gap-3 rounded-xl px-4 py-3"
+              style={{ background: 'rgba(167,139,250,0.06)', border: '1px solid rgba(167,139,250,0.15)' }}>
+              <Zap size={14} style={{ color: '#A78BFA' }} className="shrink-0" />
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Browser push notifications are available when Framer is installed as a PWA.
+              </p>
+            </div>
+          </SectionCard>
+
+          {/* Save */}
+          <button onClick={saveSettings} disabled={saving}
+            className="flex items-center justify-center gap-2 w-full rounded-lg px-5 py-3.5 text-sm font-bold transition-all hover:opacity-90 disabled:opacity-60"
+            style={{ background: 'linear-gradient(135deg,#7C5CFC,#4F8EF7)', color: '#fff', boxShadow: '0 4px 24px rgba(124,92,252,0.3)' }}>
+            {saved
+              ? <><CheckCircle size={16} /> Saved!</>
+              : saving ? <><Loader2 size={16} className="animate-spin" /> Saving…</>
+              : <><Save size={16} /> Save settings</>}
+          </button>
+
+        </div>
       </div>
     </AppShell>
   )

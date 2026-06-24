@@ -1,16 +1,21 @@
 import { NextResponse } from 'next/server'
 import type Groq from 'groq-sdk'
 import type { StudentContext, UpcomingEvent } from '@/lib/framedit-api'
-import { groq } from '@/lib/groq'
+import { groqWithFallback } from '@/lib/groq'
 import { daysUntilDate, firstNameOf } from '@/lib/utils'
+import { mergeExamOverrides, buildNowContext, type ExamOverride } from '@/lib/agent/merge-context'
 
 /**
  * The agent treats upcoming exams/events as a unified UpcomingEvent list.
  * `upcomingExams` is a legacy-shaped field; at runtime the data carries the
  * richer UpcomingEvent fields, so normalise the type here in one place.
+ *
+ * `overrides` are the user's manual exam-date corrections, merged in so the
+ * agent always sees a single authoritative event list.
  */
-function eventsOf(ctx: StudentContext): UpcomingEvent[] {
-  return ((ctx.upcomingExams as unknown as UpcomingEvent[]) ?? ctx.upcomingEvents ?? [])
+function eventsOf(ctx: StudentContext, overrides?: ExamOverride[]): UpcomingEvent[] {
+  const base = ((ctx.upcomingExams as unknown as UpcomingEvent[]) ?? ctx.upcomingEvents ?? [])
+  return mergeExamOverrides(base, overrides, ctx.courses)
 }
 
 const tools: Groq.Chat.Completions.ChatCompletionTool[] = [
@@ -76,13 +81,13 @@ type ToolArgs = {
   timeframe?: string
 }
 
-function executeToolCall(name: string, args: ToolArgs, ctx: StudentContext): unknown {
+function executeToolCall(name: string, args: ToolArgs, ctx: StudentContext, overrides?: ExamOverride[]): unknown {
   switch (name) {
     case 'get_upcoming_exams': {
       const days = args.days || 14
-      const exams = ctx.upcomingExams ?? ctx.upcomingEvents?.filter(
+      const exams = eventsOf(ctx, overrides).filter(
         (e) => e.eventType === 'exam' || e.eventType === 'ct'
-      ) ?? []
+      )
       return exams
         .filter((e) => daysUntilDate(e.date) <= days)
         .map((e) => ({
@@ -136,7 +141,7 @@ function executeToolCall(name: string, args: ToolArgs, ctx: StudentContext): unk
     }
 
     case 'build_study_plan': {
-      const allEvents = eventsOf(ctx)
+      const allEvents = eventsOf(ctx, overrides)
       const urgentExams = allEvents
         .filter((e) => daysUntilDate(e.date) <= 7)
         .sort((a, b) => daysUntilDate(a.date) - daysUntilDate(b.date))
@@ -168,9 +173,15 @@ Include 3-5 blocks. Pick topics from the weakCourses data above — use real top
   }
 }
 
-function buildSystemPrompt(ctx: StudentContext, studyHours?: number, examOverrides?: Array<{ courseCode: string; date: string }>): string {
+function buildSystemPrompt(
+  ctx: StudentContext,
+  studyHours?: number,
+  examOverrides?: ExamOverride[],
+  preferredStartTime?: string
+): string {
   const rawName = ctx.student?.fullName ?? ctx.student?.name ?? 'Student'
   const firstName = firstNameOf(ctx.student)
+  const nowCtx = buildNowContext()
 
   // IMPORTANT TERMINOLOGY:
   // Each course has exactly 8 SEGMENTS (main topics). Under each segment there are multiple SUBTOPICS.
@@ -191,7 +202,7 @@ function buildSystemPrompt(ctx: StudentContext, studyHours?: number, examOverrid
     })
     .join('\n')
 
-  const allEvents = eventsOf(ctx)
+  const allEvents = eventsOf(ctx, examOverrides)
   const examList =
     allEvents
       .sort((a, b) => daysUntilDate(a.date) - daysUntilDate(b.date))
@@ -224,14 +235,17 @@ function buildSystemPrompt(ctx: StudentContext, studyHours?: number, examOverrid
     })
 
   // Build study timeline context if settings provided
-  const studyTimelineNote = studyHours
-    ? `\nSTUDY SETTINGS: ${studyHours} hours/day scheduled. Use this when building plans.`
+  const startNote = preferredStartTime ? ` Preferred start time: ${preferredStartTime}.` : ''
+  const studyTimelineNote = studyHours || preferredStartTime
+    ? `\nSTUDY SETTINGS: ${studyHours ?? '?'} hours/day available.${startNote} When building a plan, schedule time blocks starting at the preferred start time, never in the past relative to the current time above, and finish each course before its exam.`
     : ''
   const examOverrideNote = examOverrides && examOverrides.length > 0
-    ? `\nMANUAL EXAM OVERRIDES: ${examOverrides.map((o) => `${o.courseCode} → ${o.date}`).join(', ')}`
+    ? `\nMANUAL EXAM OVERRIDES (authoritative — already merged into the exam list): ${examOverrides.map((o) => `${o.courseCode} → ${o.date}`).join(', ')}`
     : ''
 
   return `You are Framer — the personal academic agent for ${firstName}, a Semester ${ctx.student?.semester ?? '?'} ${ctx.student?.department ?? 'Unknown'} student (Section ${ctx.student?.section ?? '?'}) at IIUC (International Islamic University Chittagong).
+
+CURRENT DATE & TIME: ${nowCtx.full}. The IIUC week starts Saturday; Friday is the weekend. Always reason about "today", deadlines, and study-block times relative to THIS date and time. Never schedule a study block earlier than the current time today.
 
 You are NOT a chatbot. You are an intelligent agent that DOES things. You create plans, generate quizzes, break down assignments, and proactively manage their academic life.
 
@@ -300,7 +314,7 @@ TONE: Warm and direct like a brilliant senior friend. Use simple English. Use bu
 
 export async function POST(request: Request) {
   try {
-    const { message, studentContext, conversationHistory = [], studyHours, examOverrides } = await request.json()
+    const { message, studentContext, conversationHistory = [], studyHours, examOverrides, preferredStartTime } = await request.json()
 
     if (!message) {
       return NextResponse.json({ error: 'Message required' }, { status: 400 })
@@ -323,7 +337,7 @@ export async function POST(request: Request) {
       semester: { name: '', startDate: '', endDate: '', daysRemaining: 0 },
     }
 
-    const systemPrompt = buildSystemPrompt(ctx, studyHours, examOverrides)
+    const systemPrompt = buildSystemPrompt(ctx, studyHours, examOverrides, preferredStartTime)
 
     const messages: Groq.Chat.Completions.ChatCompletionMessageParam[] = [
       { role: 'system', content: systemPrompt },
@@ -341,8 +355,7 @@ export async function POST(request: Request) {
     while (iterations < MAX_ITERATIONS) {
       iterations++
 
-      const completion = await groq.chat.completions.create({
-        model: 'llama-3.3-70b-versatile',
+      const completion = await groqWithFallback({
         messages,
         tools,
         tool_choice: 'auto',
@@ -362,7 +375,8 @@ export async function POST(request: Request) {
             result = executeToolCall(
               toolCall.function.name,
               JSON.parse(toolCall.function.arguments || '{}'),
-              ctx
+              ctx,
+              examOverrides
             )
           } catch (e) {
             result = { error: `Tool execution failed: ${e}` }

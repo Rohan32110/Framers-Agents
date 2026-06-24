@@ -34,10 +34,11 @@ export async function GET(request: Request) {
     return Response.json({
       studyHoursPerDay: 1.0,
       preferredStartTime: '08:00',
-      morningBriefingTime: '08:00',
+      morningBriefingTime: '09:00',
       morningEmailEnabled: false,
       morningEmailAddress: null,
       examDateOverrides: [],
+      calendarAutoPushEnabled: false,
     })
   }
 
@@ -49,6 +50,7 @@ export async function GET(request: Request) {
     morningEmailEnabled: row.morningEmailEnabled,
     morningEmailAddress: row.morningEmailAddress,
     examDateOverrides: row.examDateOverrides,
+    calendarAutoPushEnabled: row.calendarAutoPushEnabled ?? false,
   })
 }
 
@@ -68,6 +70,7 @@ export async function POST(request: Request) {
     morningEmailAddress,
     examDateOverrides,
     googleTokens,
+    calendarAutoPushEnabled,
   } = body
 
   const existing = await db
@@ -89,6 +92,7 @@ export async function POST(request: Request) {
         morningEmailAddress: morningEmailAddress ?? null,
         examDateOverrides: examDateOverrides ?? [],
         googleTokens: googleTokens ?? undefined,
+        calendarAutoPushEnabled: calendarAutoPushEnabled ?? false,
         updatedAt: now,
       })
       .where(eq(studySettings.framEditUserId, userId))
@@ -103,6 +107,7 @@ export async function POST(request: Request) {
       morningEmailAddress: morningEmailAddress ?? null,
       examDateOverrides: examDateOverrides ?? [],
       googleTokens: googleTokens ?? null,
+      calendarAutoPushEnabled: calendarAutoPushEnabled ?? false,
     })
   }
 

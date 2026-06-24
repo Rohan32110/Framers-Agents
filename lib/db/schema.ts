@@ -26,6 +26,9 @@ export const studySettings = pgTable('framer_study_settings', {
   morningEmailAddress: text('morning_email_address'),
   examDateOverrides: jsonb('exam_date_overrides').notNull().default([]),
   googleTokens: jsonb('google_tokens'),
+  // Added: whether to auto-push today's study plan to Google Calendar daily at 6 AM.
+  // Migration required: ALTER TABLE framer_study_settings ADD COLUMN calendar_auto_push_enabled boolean NOT NULL DEFAULT false;
+  calendarAutoPushEnabled: boolean('calendar_auto_push_enabled').default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })

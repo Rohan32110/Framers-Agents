@@ -6,6 +6,39 @@ import { createFrameditClient } from '@/lib/framedit-client'
 import { fetchStudentContext } from '@/lib/framedit-api'
 import type { StudentContext } from '@/lib/framedit-api'
 
+const CACHE_KEY = 'framer_student_ctx'
+const CACHE_TTL_MS = 5 * 60 * 1000 // 5 minutes
+
+interface CacheEntry {
+  data: StudentContext
+  accessToken: string
+  ts: number
+}
+
+function readCache(): CacheEntry | null {
+  try {
+    const raw = sessionStorage.getItem(CACHE_KEY)
+    if (!raw) return null
+    const entry: CacheEntry = JSON.parse(raw)
+    if (Date.now() - entry.ts > CACHE_TTL_MS) {
+      sessionStorage.removeItem(CACHE_KEY)
+      return null
+    }
+    return entry
+  } catch {
+    return null
+  }
+}
+
+function writeCache(data: StudentContext, accessToken: string) {
+  try {
+    const entry: CacheEntry = { data, accessToken, ts: Date.now() }
+    sessionStorage.setItem(CACHE_KEY, JSON.stringify(entry))
+  } catch {
+    // sessionStorage might be full or unavailable — non-fatal
+  }
+}
+
 interface UseStudentDataReturn {
   ctx: StudentContext | null
   loading: boolean
@@ -22,7 +55,11 @@ export function useStudentData(): UseStudentDataReturn {
   const [accessToken, setAccessToken] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
 
-  const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  // Expose retry: passing force=true clears cache so data is re-fetched fresh
+  const retry = useCallback(() => {
+    try { sessionStorage.removeItem(CACHE_KEY) } catch { /* noop */ }
+    setAttempt((n) => n + 1)
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -42,15 +79,27 @@ export function useStudentData(): UseStudentDataReturn {
           return
         }
 
-        setAccessToken(session.access_token)
-        const data = await fetchStudentContext(session.access_token)
+        const token = session.access_token
+        setAccessToken(token)
+
+        // Serve from sessionStorage cache when available (avoids re-fetch on every page nav)
+        const cached = readCache()
+        if (cached && cached.accessToken === token) {
+          if (!cancelled) {
+            setCtx(cached.data)
+            setLoading(false)
+          }
+          return
+        }
+
+        const data = await fetchStudentContext(token)
 
         if (!cancelled) {
           if (data) {
-            // Normalise: support APIs that return either name or fullName
             if (data.student && !data.student.fullName && data.student.name) {
               data.student.fullName = data.student.name
             }
+            writeCache(data, token)
             setCtx(data)
           } else {
             setError('Could not load your student data. Check your connection and try again.')

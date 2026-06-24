@@ -5,6 +5,8 @@ import { useSearchParams } from 'next/navigation'
 import { useStudentData } from '@/hooks/use-student-data'
 import { AppShell } from '@/components/framer-agent/app-shell'
 import { AgentChat } from '@/components/framer-agent/agent-chat'
+import { PageHero, StatPill } from '@/components/framer-agent/page-hero'
+import { MessageSquare } from 'lucide-react'
 
 interface ExamOverride {
   courseCode: string
@@ -13,6 +15,7 @@ interface ExamOverride {
 
 interface StudySettings {
   studyHoursPerDay: number
+  preferredStartTime: string
   examDateOverrides: ExamOverride[]
 }
 
@@ -37,6 +40,7 @@ export default function ChatPage() {
         if (data) {
           setStudySettings({
             studyHoursPerDay: data.studyHoursPerDay ?? 1.0,
+            preferredStartTime: data.preferredStartTime ?? '09:00',
             examDateOverrides: data.examDateOverrides ?? [],
           })
         }
@@ -49,11 +53,27 @@ export default function ChatPage() {
   return (
     <AppShell>
       <div className="flex flex-col h-full">
+        <div className="px-5 md:px-8 pt-5 md:pt-6 shrink-0">
+          <PageHero
+            Icon={MessageSquare}
+            eyebrow="Ask Framer"
+            title="Agent Chat"
+            description="Your AI study partner — knows your courses, exams, progress, and schedule. Ask for a plan, quiz, or explanation."
+            accentColor="violet"
+            stats={
+              <>
+                <StatPill value={ctx?.courses?.length ?? '—'} label="Courses" valueColor="#A78BFA" />
+                <StatPill value={ctx?.upcomingEvents?.filter(e => e.eventType === 'exam' || e.eventType === 'ct').length ?? '—'} label="Exams" valueColor="#67E8F9" />
+              </>
+            }
+          />
+        </div>
         <AgentChat
           initialContext={ctx}
           loading={loading}
           initialPrompt={initialPrompt}
           studyHours={studySettings?.studyHoursPerDay}
+          preferredStartTime={studySettings?.preferredStartTime}
           examOverrides={studySettings?.examDateOverrides}
         />
       </div>

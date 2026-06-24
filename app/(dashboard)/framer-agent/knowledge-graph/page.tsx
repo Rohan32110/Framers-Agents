@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useStudentData } from '@/hooks/use-student-data'
 import { AppShell } from '@/components/framer-agent/app-shell'
 import { KnowledgeGraph } from '@/components/framer-agent/knowledge-graph'
+import { PageHero, StatPill } from '@/components/framer-agent/page-hero'
 import { Network, AlertCircle } from 'lucide-react'
 
 export default function KnowledgeGraphPage() {
@@ -12,40 +13,47 @@ export default function KnowledgeGraphPage() {
 
   const { ctx, loading, error, retry } = useStudentData()
 
-  if (!mounted) return <div className="min-h-screen bg-background" />
+  if (!mounted) return <div className="min-h-screen" style={{ background: 'var(--bg-base)' }} />
 
   return (
     <AppShell>
       <div className="flex flex-col h-full">
         {/* Header */}
-        <header className="flex items-center gap-3 px-6 py-4 border-b border-border bg-white shrink-0">
-          <div className="w-8 h-8 rounded-xl bg-primary/8 flex items-center justify-center">
-            <Network size={16} className="text-primary" />
-          </div>
-          <div>
-            <h1 className="text-sm font-semibold text-foreground">Knowledge Graph</h1>
-            <p className="text-xs text-muted-foreground">
-              {ctx?.courses?.length ?? 0} courses &middot; {ctx?.courses?.reduce((s, c) => s + (c.totalTopics ?? 0), 0) ?? 0} topics
-            </p>
-          </div>
-        </header>
+        <div className="px-5 md:px-6 pt-5 pb-3 shrink-0">
+          <PageHero
+            Icon={Network}
+            eyebrow="Visualize"
+            title="Knowledge Map"
+            description={`${ctx?.courses?.length ?? 0} courses · ${ctx?.courses?.reduce((s, c) => s + (c.totalTopics ?? 0), 0) ?? 0} topics — zoom in to explore every subtopic and track completion.`}
+            accentColor="cyan"
+            stats={
+              <>
+                <StatPill value={ctx?.courses?.length ?? 0} label="Courses" valueColor="#67E8F9" />
+                <StatPill value={ctx?.courses?.reduce((s, c) => s + (c.completedTopics ?? 0), 0) ?? 0} label="Topics Done" valueColor="#6EE7B7" />
+                <StatPill value={ctx?.courses?.reduce((s, c) => s + (c.totalTopics ?? 0), 0) ?? 0} label="Total Topics" valueColor="#A78BFA" />
+              </>
+            }
+          />
+        </div>
 
         {loading && (
           <div className="flex-1 flex items-center justify-center">
             <div className="flex flex-col items-center gap-3">
-              <div className="w-8 h-8 border-2 border-primary/20 border-t-primary rounded-full animate-spin" />
-              <p className="text-sm text-muted-foreground">Building knowledge graph...</p>
+              <div className="w-8 h-8 border-2 rounded-full animate-spin"
+                style={{ borderColor: 'var(--border-mid)', borderTopColor: 'var(--accent-violet)' }} />
+              <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Building knowledge graph...</p>
             </div>
           </div>
         )}
 
         {error && !loading && (
           <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 text-center">
-            <AlertCircle className="text-destructive w-8 h-8" />
-            <p className="text-muted-foreground text-sm max-w-sm">{error}</p>
+            <AlertCircle className="w-8 h-8" style={{ color: 'var(--status-red)' }} />
+            <p className="text-sm max-w-sm" style={{ color: 'var(--text-secondary)' }}>{error}</p>
             <button
               onClick={retry}
-              className="text-sm text-primary-foreground bg-primary hover:bg-primary/90 px-5 py-2.5 rounded-lg transition-colors"
+              className="text-sm font-medium px-5 py-2.5 rounded-lg transition-colors text-white"
+              style={{ background: 'var(--accent-violet)' }}
             >
               Retry
             </button>

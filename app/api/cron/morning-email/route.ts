@@ -1,35 +1,52 @@
 import { db } from '@/lib/db'
 import { studySettings, studentCache, automationLog } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
+import { eq, and, gte } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import nodemailer from 'nodemailer'
-import { groq } from '@/lib/groq'
+import { groqWithFallback } from '@/lib/groq'
 import { asStudentContext, firstNameOf } from '@/lib/utils'
 import { isAuthorizedCron } from '@/lib/cron-auth'
+import { buildTodayPlan } from '@/lib/agent/scheduler'
+import type { ExamOverride } from '@/lib/agent/merge-context'
+
+/** Current Asia/Dhaka time as { hhmm: "HH:MM", dateStr: "YYYY-MM-DD" }. */
+function dhakaNow(): { hour: number; minute: number; dateStr: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(new Date())
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '00'
+  const hour = parseInt(get('hour'), 10) % 24
+  const minute = parseInt(get('minute'), 10)
+  const dateStr = `${get('year')}-${get('month')}-${get('day')}`
+  return { hour, minute, dateStr }
+}
 
 /**
- * Morning Email Cron  
- * Runs once per day (configured in vercel.json).
- * For each user who has morning email enabled:
- * 1. Loads their cached student context from Neon
- * 2. Generates a personalised study briefing via Groq
- * 3. Sends it via SMTP (configured via SMTP_* env vars)
- * 4. Logs the result to framer_automation_log
+ * Send morning briefing emails to all enabled users (once per day).
+ *
+ * Runs once daily on Vercel Hobby (the plan can't fire per-user times), so it
+ * sends to every user with morningEmailEnabled who hasn't already received a
+ * successful email today (idempotency guard prevents duplicates).
+ *
+ * Exported so the merged /api/cron/daily-tasks cron can call it directly
+ * without an HTTP self-request.
  */
-export async function GET(request: Request) {
-  if (!isAuthorizedCron(request)) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+export async function runMorningEmails(): Promise<{ sent: number; skipped: number; failed: number; total: number }> {
+  const { dateStr } = dhakaNow()
 
-  // Load all users with morning email enabled
   const users = await db
     .select()
     .from(studySettings)
     .where(eq(studySettings.morningEmailEnabled, true))
 
   if (users.length === 0) {
-    return NextResponse.json({ message: 'No users with morning email enabled', sent: 0 })
+    return { sent: 0, skipped: 0, failed: 0, total: 0 }
   }
+
+  // Idempotency: skip users who already got a successful email today.
+  const startOfDhakaDay = new Date(`${dateStr}T00:00:00+06:00`)
 
   // Set up SMTP transporter
   const transporter = nodemailer.createTransport({
@@ -44,6 +61,21 @@ export async function GET(request: Request) {
 
   const results = await Promise.allSettled(
     users.map(async (user) => {
+      // Idempotency — skip if a successful morning email was already logged today.
+      const sentToday = await db
+        .select({ id: automationLog.id })
+        .from(automationLog)
+        .where(
+          and(
+            eq(automationLog.framEditUserId, user.framEditUserId),
+            eq(automationLog.actionType, 'morning_email'),
+            eq(automationLog.status, 'success'),
+            gte(automationLog.executedAt, startOfDhakaDay)
+          )
+        )
+        .limit(1)
+      if (sentToday.length > 0) return 'skipped'
+
       // Load cached student context
       const cacheRows = await db
         .select()
@@ -58,6 +90,10 @@ export async function GET(request: Request) {
       const emailTo = user.morningEmailAddress ?? ctx.student?.email
       if (!emailTo) throw new Error('No email address for user')
 
+      const studyHours = parseFloat(user.studyHoursPerDay as string) || 1.0
+      const startTime = user.preferredStartTime ?? '09:00'
+      const overrides = (user.examDateOverrides ?? []) as ExamOverride[]
+
       const incompleteCourses = (ctx.courses ?? [])
         .filter((c) => (c.progressPercent ?? 0) < 100)
         .map((c) => `${c.name} (${c.code}): ${c.progressPercent ?? 0}% done, ${c.completedTopics}/${c.totalTopics} subtopics completed`)
@@ -69,12 +105,20 @@ export async function GET(request: Request) {
         .map((e) => `- ${e.description} in ${e.daysUntil} days (${e.eventType})`)
         .join('\n')
 
-      const studyHours = parseFloat(user.studyHoursPerDay as string) || 1.0
-      const startTime = user.preferredStartTime ?? '09:00'
+      // Concrete time-blocked plan for today (deterministic scheduler).
+      const todayPlan = buildTodayPlan({
+        courses: ctx.courses ?? [],
+        events: ctx.upcomingEvents ?? [],
+        overrides,
+        studyHoursPerDay: studyHours,
+        preferredStartTime: startTime,
+      })
+      const todayBlocks = todayPlan.blocks
+        .map((b) => `- ${b.startLabel}–${b.endLabel}: ${b.courseName} (${b.subtopics[0] ?? 'continue'})`)
+        .join('\n')
 
       // Generate AI briefing
-      const completion = await groq.chat.completions.create({
-        model: 'llama-3.3-70b-versatile',
+      const completion = await groqWithFallback({
         messages: [
           {
             role: 'system',
@@ -90,7 +134,7 @@ Do NOT include <html>, <head>, or <body> tags. Keep it concise — under 400 wor
           },
           {
             role: 'user',
-            content: `Student: ${firstName}\nStudy time available today: ${studyHours}h starting at ${startTime}\n\nMy courses:\n${incompleteCourses}\n\nUpcoming events:\n${upcomingEvents || 'No urgent events this week'}`
+            content: `Student: ${firstName}\nStudy time available today: ${studyHours}h starting at ${startTime}\n\nToday's scheduled study blocks:\n${todayBlocks || 'No blocks scheduled — suggest priorities'}\n\nMy courses:\n${incompleteCourses}\n\nUpcoming events:\n${upcomingEvents || 'No urgent events this week'}`
           }
         ],
         max_tokens: 700,
@@ -134,7 +178,7 @@ Do NOT include <html>, <head>, or <body> tags. Keep it concise — under 400 wor
 </html>`
 
       await transporter.sendMail({
-        from: `"Framer Agent" <${process.env.SMTP_USER}>`,
+        from: process.env.SMTP_FROM ?? `"Framer Agent" <onboarding@resend.dev>`,
         to: emailTo,
         subject: `Your Study Plan — ${todayStr}`,
         html: emailHtml,
@@ -146,10 +190,12 @@ Do NOT include <html>, <head>, or <body> tags. Keep it concise — under 400 wor
         payload: { to: emailTo },
         status: 'success',
       })
+      return 'sent'
     })
   )
 
-  const succeeded = results.filter((r) => r.status === 'fulfilled').length
+  const sent = results.filter((r) => r.status === 'fulfilled' && r.value === 'sent').length
+  const skipped = results.filter((r) => r.status === 'fulfilled' && r.value === 'skipped').length
   const failed = results.filter((r) => r.status === 'rejected').length
 
   // Log failures — index against the original `users` array, not the filtered list.
@@ -169,5 +215,14 @@ Do NOT include <html>, <head>, or <body> tags. Keep it concise — under 400 wor
     )
   )
 
-  return NextResponse.json({ succeeded, failed, total: users.length })
+  return { sent, skipped, failed, total: users.length }
+}
+
+/** Standalone cron entrypoint (kept for manual triggering / Pro plans). */
+export async function GET(request: Request) {
+  if (!isAuthorizedCron(request)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+  const summary = await runMorningEmails()
+  return NextResponse.json(summary)
 }

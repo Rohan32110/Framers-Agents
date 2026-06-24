@@ -48,7 +48,7 @@ export function QuizCard({ questions, onComplete }: QuizCardProps) {
     const got = summary.filter((r) => r === 'got').length
     const missed = questions.filter((_, i) => summary[i] === 'missed' || summary[i] === 'partial')
     return (
-      <div className="bg-white border border-border rounded-2xl p-5 flex flex-col gap-4 card-shadow">
+      <div className="bg-white border border-border rounded-lg p-5 flex flex-col gap-4 card-shadow">
         <p className="text-foreground font-semibold text-sm">Quiz complete — {got}/{total} correct</p>
         {missed.length > 0 && (
           <div>
@@ -71,7 +71,7 @@ export function QuizCard({ questions, onComplete }: QuizCardProps) {
   }
 
   return (
-    <div className="bg-white border border-border rounded-2xl p-5 flex flex-col gap-4 card-shadow">
+    <div className="bg-white border border-border rounded-lg p-5 flex flex-col gap-4 card-shadow">
       {/* Progress */}
       <div className="flex items-center justify-between">
         <p className="text-muted-foreground text-xs">Question {current + 1} of {total}</p>
