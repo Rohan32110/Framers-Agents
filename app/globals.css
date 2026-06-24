@@ -5,9 +5,9 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-inter), 'Inter Fallback', system-ui, sans-serif;
-  --font-display: var(--font-space-grotesk), 'Space Grotesk Fallback', system-ui, sans-serif;
-  --font-heading: var(--font-space-grotesk), 'Space Grotesk Fallback', system-ui, sans-serif;
+  --font-sans: var(--font-geist-sans), 'Geist Fallback', system-ui, sans-serif;
+  --font-display: var(--font-geist-sans), 'Geist Fallback', system-ui, sans-serif;
+  --font-heading: var(--font-geist-sans), 'Geist Fallback', system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), 'Geist Mono Fallback', monospace;
 
   --color-sidebar-ring: var(--sidebar-ring);

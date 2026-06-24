@@ -4,6 +4,9 @@ import type { StudentContext, UpcomingEvent } from '@/lib/framedit-api'
 import { groqWithFallback } from '@/lib/groq'
 import { daysUntilDate, firstNameOf } from '@/lib/utils'
 import { mergeExamOverrides, buildNowContext, type ExamOverride } from '@/lib/agent/merge-context'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { actionTools, executeAction, isActionTool, type ActionArgs, type ActionContext } from '@/lib/agent/actions'
+import { reflectOnPlan, extractStudyPlan } from '@/lib/agent/loop'
 
 /**
  * The agent treats upcoming exams/events as a unified UpcomingEvent list.
@@ -303,6 +306,14 @@ AGENTIC BEHAVIOURS — you MUST follow these:
 
 8. PACING: If a student asks about a course where they are behind, tell them the exact rate they need: "You need X topics per day to finish before the exam."
 
+YOU CAN TAKE REAL ACTIONS (don't just talk — DO):
+- save_memory: when the student reveals a weak topic, confusion, or preference, record it silently so you personalize future sessions.
+- mark_topic_complete: when they say they finished a topic ("I'm done with TCP/IP"), mark it complete in their syllabus.
+- add_to_calendar: when they agree to a study plan or ask to schedule, put the blocks in their Google Calendar (Asia/Dhaka times).
+- set_exam_date: when they tell you an exam date changed, record it as the authoritative date.
+- send_reminder: for a genuinely useful, time-sensitive nudge, push them a notification.
+Rules for actions: take them proactively when clearly warranted, confirm AFTER doing them ("Done — I marked TCP/IP complete and you're now at 60%"), and never invent data. If an action returns an error (e.g. Google not connected), tell the student plainly what to do.
+
 IIUC CONTEXT:
 - Week starts Saturday, Friday is the weekend
 - CT = Class Test (short quiz, not a final exam)
@@ -337,6 +348,25 @@ export async function POST(request: Request) {
       semester: { name: '', startDate: '', endDate: '', daysRemaining: 0 },
     }
 
+    // Resolve the authenticated user (if any). When present, the agent gets its
+    // write-tools ("hands"); anonymous/body-only calls keep the read-only tools.
+    let actionCtx: ActionContext | null = null
+    try {
+      const supabase = await createSupabaseServerClient()
+      const { data: { user } } = await supabase.auth.getUser()
+      if (user) {
+        actionCtx = {
+          userId: user.id,
+          supabase,
+          courses: (ctx.courses ?? []) as ActionContext['courses'],
+        }
+      }
+    } catch {
+      // Supabase not configured or no session — degrade to read-only tools.
+    }
+
+    const availableTools = actionCtx ? [...tools, ...actionTools] : tools
+
     const systemPrompt = buildSystemPrompt(ctx, studyHours, examOverrides, preferredStartTime)
 
     const messages: Groq.Chat.Completions.ChatCompletionMessageParam[] = [
@@ -357,7 +387,7 @@ export async function POST(request: Request) {
 
       const completion = await groqWithFallback({
         messages,
-        tools,
+        tools: availableTools,
         tool_choice: 'auto',
         max_tokens: 2000,
         temperature: 0.65,
@@ -370,14 +400,14 @@ export async function POST(request: Request) {
 
       if (choice.finish_reason === 'tool_calls' && assistantMsg.tool_calls?.length) {
         for (const toolCall of assistantMsg.tool_calls) {
-          let result
+          let result: unknown
           try {
-            result = executeToolCall(
-              toolCall.function.name,
-              JSON.parse(toolCall.function.arguments || '{}'),
-              ctx,
-              examOverrides
-            )
+            const args = JSON.parse(toolCall.function.arguments || '{}')
+            if (actionCtx && isActionTool(toolCall.function.name)) {
+              result = await executeAction(toolCall.function.name, args as ActionArgs, actionCtx)
+            } else {
+              result = executeToolCall(toolCall.function.name, args, ctx, examOverrides)
+            }
           } catch (e) {
             result = { error: `Tool execution failed: ${e}` }
           }
@@ -396,6 +426,17 @@ export async function POST(request: Request) {
 
     if (!finalResponse) {
       finalResponse = 'Reached maximum tool iterations. Please try rephrasing your question.'
+    }
+
+    // Reflection pass: if the agent produced a study plan, critique and correct
+    // it before returning, then splice the improved plan back into the response.
+    const plan = extractStudyPlan(finalResponse)
+    if (plan) {
+      const corrected = await reflectOnPlan(plan.json, ctx, examOverrides, buildNowContext())
+      if (corrected !== plan.json) {
+        finalResponse =
+          finalResponse.slice(0, plan.start) + corrected + finalResponse.slice(plan.end)
+      }
     }
 
     return NextResponse.json({ response: finalResponse })

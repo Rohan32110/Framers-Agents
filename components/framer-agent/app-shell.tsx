@@ -169,6 +169,19 @@ function IconCalendar({ active }: { active: boolean }) {
   )
 }
 
+function IconWorkflow({ active }: { active: boolean }) {
+  const c = active ? 'var(--accent-violet)' : 'var(--text-muted)'
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <rect x="3" y="4" width="6" height="5" rx="1.5" stroke={c} strokeWidth="1.7" fill={active ? 'rgba(108,79,248,0.12)' : 'none'} />
+      <rect x="15" y="3" width="6" height="5" rx="1.5" stroke={c} strokeWidth="1.7" fill={active ? 'rgba(108,79,248,0.12)' : 'none'} />
+      <rect x="15" y="16" width="6" height="5" rx="1.5" stroke={c} strokeWidth="1.7" fill={active ? 'rgba(108,79,248,0.12)' : 'none'} />
+      <path d="M9 6.5h3.5a2 2 0 0 1 2 2v9a2 2 0 0 0 2 2" stroke={c} strokeWidth="1.6" fill="none" strokeLinecap="round" opacity={active ? 0.9 : 0.6} />
+      <path d="M14.5 5.5H18" stroke={c} strokeWidth="1.6" strokeLinecap="round" transform="translate(-3.5 0)" opacity="0" />
+    </svg>
+  )
+}
+
 function IconBell({ active }: { active: boolean }) {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -243,6 +256,7 @@ const NAV = [
   { href: '/framer-agent/progress',         label: 'Syllabus',       IconComp: IconProgress },
   { href: '/framer-agent/knowledge-graph',  label: 'Knowledge Map',  IconComp: IconGraph    },
   { href: '/framer-agent/calendar',         label: 'Integrations',   IconComp: IconCalendar },
+  { href: '/framer-agent/workflows',        label: 'Workflows',      IconComp: IconWorkflow },
   { href: '/framer-agent/notifications',    label: 'Alerts',         IconComp: IconBell     },
   { href: '/framer-agent/settings',         label: 'Preferences',    IconComp: IconSettings },
 ]

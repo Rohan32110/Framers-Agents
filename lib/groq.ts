@@ -2,7 +2,7 @@ import Groq from 'groq-sdk'
 
 // Models in priority order. When one hits a rate limit (429) or is decommissioned
 // the next is tried. Only active models as of mid-2025.
-const GROQ_MODELS = [
+export const GROQ_MODELS = [
   'llama-3.3-70b-versatile',   // primary
   'llama-3.1-8b-instant',      // fast fallback
   'mixtral-8x7b-32768',        // alternative

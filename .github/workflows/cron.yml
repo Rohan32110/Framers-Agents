@@ -18,3 +18,12 @@ jobs:
           curl -fsS -X GET \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
             "https://framers-agent.vercel.app/api/cron/daily-tasks"
+
+      # Autonomous watchdog: decides per-user whether to nudge. It dedups to
+      # once-per-user-per-day internally, so pinging every 15 min is safe and
+      # lets it run shortly after each user's context is fresh.
+      - name: Trigger watchdog agent
+        run: |
+          curl -fsS -X GET \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "https://framers-agent.vercel.app/api/cron/watchdog"

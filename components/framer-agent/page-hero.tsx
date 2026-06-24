@@ -55,20 +55,20 @@ const accentMap = {
 export function StatPill({ value, label, valueColor }: { value: string | number; label: string; valueColor?: string }) {
   return (
     <div
-      className="stat-pill flex flex-col items-center gap-0.5 px-4 py-2.5 rounded-xl"
+      className="stat-pill flex items-center gap-1.5 px-2.5 py-1 rounded-lg"
       style={{
-        background: 'rgba(255,255,255,0.07)',
+        background: 'rgba(255,255,255,0.08)',
         border: '1px solid rgba(255,255,255,0.12)',
         backdropFilter: 'blur(8px)',
       }}
     >
       <span
-        className="text-xl font-bold leading-none"
+        className="text-sm font-semibold leading-none"
         style={{ color: valueColor ?? '#A78BFA', fontFamily: 'var(--font-display)' }}
       >
         {value}
       </span>
-      <span className="text-[9px] font-bold uppercase tracking-[0.12em]" style={{ color: 'rgba(255,255,255,0.40)' }}>
+      <span className="text-[9px] font-semibold uppercase tracking-widest leading-none" style={{ color: 'rgba(255,255,255,0.45)' }}>
         {label}
       </span>
     </div>
@@ -77,7 +77,6 @@ export function StatPill({ value, label, valueColor }: { value: string | number;
 
 // ── Page hero ─────────────────────────────────────────────────────────────────
 export function PageHero({
-  Icon,
   eyebrow,
   title,
   description,
@@ -98,116 +97,66 @@ export function PageHero({
       style={{
         background: a.bg,
         border: `1px solid ${a.border}`,
-        boxShadow: `0 8px 32px rgba(0,0,0,0.35), 0 0 0 1px ${a.border}`,
+        boxShadow: `0 2px 16px rgba(0,0,0,0.20)`,
       }}
     >
-      {/* Animated gradient border glow */}
+      {/* Soft accent glow — flat & subtle */}
       <div
         className="pointer-events-none absolute inset-0 rounded-lg"
         style={{
-          background: `linear-gradient(135deg, ${a.glow} 0%, transparent 40%, ${a.glow2} 100%)`,
-          opacity: 0.5,
+          background: `linear-gradient(100deg, ${a.glow} 0%, transparent 55%)`,
+          opacity: 0.35,
         }}
         aria-hidden="true"
       />
 
-      {/* Top-left glow blob */}
-      <div
-        className="pointer-events-none absolute -top-12 -left-12 w-56 h-56 rounded-full"
-        style={{ background: `radial-gradient(circle, ${a.glow} 0%, transparent 65%)`, filter: 'blur(40px)' }}
-        aria-hidden="true"
-      />
+      {/* Content — slim single row */}
+      <div className="relative flex items-center justify-between gap-4 px-5 py-3.5 md:px-6">
 
-      {/* Dot-grid pattern */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.07) 1px, transparent 1px)',
-          backgroundSize: '22px 22px',
-        }}
-        aria-hidden="true"
-      />
-
-      {/* Animated gradient border shimmer */}
-      <div
-        className="pointer-events-none absolute inset-0 rounded-lg"
-        style={{
-          background: 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.04) 50%, transparent 100%)',
-          animation: 'shimmer-slide 4s ease-in-out infinite',
-        }}
-        aria-hidden="true"
-      />
-
-      {/* Content */}
-      <div className="relative flex items-stretch justify-between gap-6 px-7 py-6 md:px-8 md:py-7">
-
-        {/* Left: text + stats */}
-        <div className="flex flex-col justify-between gap-4 flex-1 min-w-0">
-          <div>
-            {eyebrow && (
-              <p
-                className="text-[10px] font-bold uppercase tracking-[0.18em] mb-2"
-                style={{ color: a.eyebrow }}
+        {/* Left: small mark + title (eyebrow inline) + thin description */}
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="shrink-0 hidden sm:block relative w-8 h-8">
+            <Image
+              src="/frameragent.png"
+              alt=""
+              fill
+              className="object-contain"
+              style={{ filter: `drop-shadow(0 0 8px ${a.glow})` }}
+              aria-hidden="true"
+            />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-baseline gap-2.5 min-w-0">
+              <h1
+                className="text-lg md:text-xl font-semibold leading-tight truncate"
+                style={{ color: '#FFFFFF', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em' }}
               >
-                {eyebrow}
-              </p>
-            )}
-            <h1
-              className="text-2xl md:text-3xl font-bold leading-tight"
-              style={{
-                color: '#FFFFFF',
-                fontFamily: 'var(--font-display)',
-                letterSpacing: '-0.025em',
-                textShadow: '0 2px 12px rgba(0,0,0,0.4)',
-              }}
-            >
-              {title}
-            </h1>
+                {title}
+              </h1>
+              {eyebrow && (
+                <span
+                  className="hidden md:inline text-[10px] font-semibold uppercase tracking-[0.16em] shrink-0"
+                  style={{ color: a.eyebrow }}
+                >
+                  {eyebrow}
+                </span>
+              )}
+            </div>
             <p
-              className="text-sm mt-2 leading-relaxed max-w-lg"
+              className="text-xs leading-snug truncate hidden sm:block"
               style={{ color: 'rgba(255,255,255,0.55)' }}
             >
               {description}
             </p>
           </div>
-
-          {/* Stats row */}
-          {statsContent && (
-            <div className="flex items-center gap-2 flex-wrap">
-              {statsContent}
-            </div>
-          )}
         </div>
 
-        {/* Right: mascot */}
-        <div
-          className="shrink-0 hidden sm:flex items-center justify-center self-center"
-          style={{ marginRight: '-8px' }}
-        >
-          <div className="relative">
-            {/* Glow behind mascot */}
-            <div
-              className="absolute inset-0 rounded-full"
-              style={{
-                background: `radial-gradient(circle, ${a.glow} 0%, transparent 70%)`,
-                filter: 'blur(20px)',
-                transform: 'scale(1.4)',
-              }}
-            />
-            <Image
-              src="/frameragent.png"
-              alt="Framer mascot"
-              width={110}
-              height={110}
-              className="relative drop-shadow-2xl"
-              style={{
-                filter: `drop-shadow(0 0 20px ${a.glow}) drop-shadow(0 4px 12px rgba(0,0,0,0.5))`,
-                animation: 'mascot-float 4s ease-in-out infinite',
-              }}
-              priority
-            />
+        {/* Right: inline stats */}
+        {statsContent && (
+          <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
+            {statsContent}
           </div>
-        </div>
+        )}
       </div>
     </header>
   )

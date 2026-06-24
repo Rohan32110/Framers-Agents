@@ -8,9 +8,9 @@ import { useStudentData } from '@/hooks/use-student-data'
 import { daysUntilDate } from '@/lib/utils'
 import Image from 'next/image'
 import {
-  LogOut, User, Bell, Calendar, BookOpen, ExternalLink, CheckCircle,
+  LogOut, User, Bell, CheckCircle,
   Clock, Plus, Trash2, AlertTriangle, Save, Mail, BarChart2,
-  Send, Loader2, ChevronRight, Zap
+  Loader2, ChevronRight, Zap
 } from 'lucide-react'
 
 interface ExamOverride { courseCode: string; date: string }
@@ -59,17 +59,6 @@ function FieldInput({ label, hint, ...props }: { label: string; hint?: string } 
   )
 }
 
-
-function StatusChip({ ok, label }: { ok: boolean; label: string }) {
-  return (
-    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0"
-      style={ok
-        ? { background: 'rgba(52,211,153,0.12)', color: '#34D399', border: '1px solid rgba(52,211,153,0.2)' }
-        : { background: 'rgba(255,255,255,0.06)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}>
-      {label}
-    </span>
-  )
-}
 
 // ── Feasibility ───────────────────────────────────────────────────────────────
 
@@ -133,8 +122,6 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
-  const [sendingEmail, setSendingEmail] = useState(false)
-  const [emailResult, setEmailResult] = useState<{ ok?: boolean; error?: string } | null>(null)
   const [googleConnected, setGoogleConnected] = useState(false)
   const [newOverride, setNewOverride] = useState<ExamOverride>({ courseCode: '', date: '' })
 const [settings, setSettings] = useState<StudySettingsState>({
@@ -192,23 +179,6 @@ const [settings, setSettings] = useState<StudySettingsState>({
     } catch { setSigningOut(false) }
   }
 
-  async function sendEmailNow() {
-    if (!accessToken) return
-    setSendingEmail(true)
-    setEmailResult(null)
-    try {
-      const res = await fetch('/api/agent/send-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ to: settings.morningEmailAddress || undefined }),
-      })
-      const data = await res.json()
-      if (res.ok) { setEmailResult({ ok: true }); setTimeout(() => setEmailResult(null), 5000) }
-      else { setEmailResult({ error: data.detail ?? data.error ?? 'Failed to send' }) }
-    } catch { setEmailResult({ error: 'Network error' }) }
-    finally { setSendingEmail(false) }
-  }
-
   function addExamOverride() {
     if (!newOverride.courseCode || !newOverride.date) return
     setSettings((s) => ({ ...s, examDateOverrides: [...s.examDateOverrides, { ...newOverride }] }))
@@ -216,9 +186,14 @@ const [settings, setSettings] = useState<StudySettingsState>({
   }
 
   const hrs = Math.max(settings.studyHoursPerDay, 0.5)
-  const briefingTimeLabel = settings.morningBriefingTime
-    ? new Date(`2000-01-01T${settings.morningBriefingTime}`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })
-    : '—'
+  const briefingTimeLabel = (() => {
+    const [h, m] = (settings.morningBriefingTime ?? '09:00').split(':').map(Number)
+    const hour = Number.isFinite(h) ? h : 9
+    const min = Number.isFinite(m) ? m : 0
+    const period = hour >= 12 ? 'PM' : 'AM'
+    const h12 = hour % 12 === 0 ? 12 : hour % 12
+    return `${h12}:${String(min).padStart(2, '0')} ${period}`
+  })()
 
   return (
     <AppShell>
@@ -250,7 +225,7 @@ const [settings, setSettings] = useState<StudySettingsState>({
                 {[
                   { label: 'Study / day', value: `${hrs}h`, color: '#A78BFA' },
                   { label: 'Google', value: googleConnected ? 'Connected' : 'Off', color: googleConnected ? '#34D399' : '#F87171' },
-                  { label: 'Email', value: settings.morningEmailEnabled ? briefingTimeLabel : 'Off', color: settings.morningEmailEnabled ? '#22D3EE' : '#64748B' },
+                  { label: 'Email', value: settings.morningEmailEnabled ? 'On' : 'Off', color: settings.morningEmailEnabled ? '#22D3EE' : '#64748B' },
                   { label: 'Overrides', value: String(settings.examDateOverrides.length), color: '#FBBF24' },
                 ].map((s) => (
                   <div key={s.label} className="flex items-center gap-1.5 rounded-full px-2.5 py-1"
@@ -434,161 +409,39 @@ const [settings, setSettings] = useState<StudySettingsState>({
             {/* ── RIGHT COLUMN ────────────────────────────────────────── */}
             <div className="flex flex-col gap-6">
 
-              {/* Card 4: Morning Briefing */}
+              {/* Card 4: Integrations & automation moved to dedicated pages */}
               <div className="rounded-xl overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
                 <div className="flex items-center gap-3 px-6 py-4" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
                   <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(34,211,238,0.15)', border: '1px solid rgba(34,211,238,0.25)' }}>
-                    <Mail size={13} style={{ color: '#22D3EE' }} />
+                    <Zap size={13} style={{ color: '#22D3EE' }} />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Morning Briefing</p>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Daily personalised study plan via email</p>
+                    <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Integrations & automation</p>
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Email briefings + Google Calendar live together now</p>
                   </div>
                 </div>
-                <div className="px-6 py-5 flex flex-col gap-5">
-                  <label className="flex items-center justify-between cursor-pointer gap-4">
-                    <div>
-                      <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Enable daily email briefing</p>
-                      <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Today&apos;s plan · urgent exams · progress summary</p>
-                    </div>
-                    <Toggle on={settings.morningEmailEnabled}
-                      onToggle={() => setSettings((s) => ({ ...s, morningEmailEnabled: !s.morningEmailEnabled }))} />
-                  </label>
-
-                  {settings.morningEmailEnabled && (
-                    <>
-                      <div style={{ borderTop: '1px solid var(--border-subtle)' }} />
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <p className="text-[10px] font-bold uppercase tracking-wider mb-1.5" style={{ color: 'var(--text-muted)' }}>Send at (Dhaka)</p>
-                          <div className="relative">
-                            <Clock size={13} className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: '#22D3EE' }} />
-                            <input type="time" value={settings.morningBriefingTime}
-                              onChange={(e) => setSettings((s) => ({ ...s, morningBriefingTime: e.target.value }))}
-                              className="w-full rounded-xl pl-9 pr-3 py-2.5 text-sm focus:outline-none"
-                              style={{ background: 'var(--bg-input)', border: '1px solid rgba(34,211,238,0.3)', color: 'var(--text-primary)' }} />
-                          </div>
-                          <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>±15 min window</p>
-                        </div>
-                        <FieldInput label="Send briefing to" type="email"
-                          placeholder={ctx?.student?.email ?? 'your@email.com'}
-                          value={settings.morningEmailAddress}
-                          onChange={(e) => setSettings((s) => ({ ...s, morningEmailAddress: e.target.value }))} />
-                      </div>
-
-                      {settings.morningEmailAddress && (
-                        <div className="flex items-start gap-2.5 rounded-xl px-4 py-3"
-                          style={{ background: 'rgba(34,211,238,0.06)', border: '1px solid rgba(34,211,238,0.14)' }}>
-                          <Bell size={13} style={{ color: '#22D3EE' }} className="shrink-0 mt-0.5" />
-                          <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                            Sending to <span style={{ color: '#22D3EE', fontWeight: 600 }}>{settings.morningEmailAddress}</span> at{' '}
-                            <span style={{ color: '#22D3EE', fontWeight: 600 }}>{briefingTimeLabel}</span> Dhaka time.
-                          </p>
-                        </div>
-                      )}
-
-                      <button onClick={sendEmailNow} disabled={sendingEmail}
-                        className="flex items-center justify-center gap-2 w-full rounded-xl px-4 py-2.5 text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-60"
-                        style={{ background: 'rgba(34,211,238,0.1)', border: '1px solid rgba(34,211,238,0.22)', color: '#22D3EE' }}>
-                        {sendingEmail ? <><Loader2 size={14} className="animate-spin" /> Sending…</> : <><Send size={14} /> Send today&apos;s briefing now</>}
-                      </button>
-                      {emailResult?.ok && (
-                        <div className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs"
-                          style={{ background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.2)', color: '#6EE7B7' }}>
-                          <CheckCircle size={13} /> Email sent — check your inbox.
-                        </div>
-                      )}
-                      {emailResult?.error && (
-                        <div className="flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs"
-                          style={{ background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.2)', color: '#FCA5A5' }}>
-                          <AlertTriangle size={13} /> {emailResult.error}
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Card 5: Google Integrations */}
-              <div className="rounded-xl overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-                <div className="flex items-center gap-3 px-6 py-4" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(52,211,153,0.15)', border: '1px solid rgba(52,211,153,0.25)' }}>
-                    <Calendar size={13} style={{ color: '#34D399' }} />
+                <div className="px-6 py-5 flex flex-col gap-3">
+                  <div className="flex items-center gap-3 rounded-xl px-4 py-3"
+                    style={{ background: googleConnected ? 'rgba(52,211,153,0.07)' : 'var(--bg-elevated)', border: `1px solid ${googleConnected ? 'rgba(52,211,153,0.2)' : 'var(--border-subtle)'}` }}>
+                    <CheckCircle size={15} style={{ color: googleConnected ? '#34D399' : 'var(--text-muted)' }} className="shrink-0" />
+                    <p className="text-xs flex-1" style={{ color: googleConnected ? '#6EE7B7' : 'var(--text-muted)' }}>
+                      {googleConnected ? 'Google connected' : 'Google not connected yet'}
+                    </p>
                   </div>
-                  <div>
-                    <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Google Integrations</p>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Connect to push events and receive briefings</p>
-                  </div>
-                </div>
-                <div className="px-6 py-5 flex flex-col gap-5">
-                  {/* Connection */}
-                  {googleConnected ? (
-                    <div className="flex items-center gap-3 rounded-xl px-4 py-3.5"
-                      style={{ background: 'rgba(52,211,153,0.07)', border: '1px solid rgba(52,211,153,0.2)' }}>
-                      <CheckCircle size={16} style={{ color: '#34D399' }} />
-                      <div className="flex-1">
-                        <p className="text-sm font-semibold" style={{ color: '#6EE7B7' }}>Google account connected</p>
-                        <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Calendar push and briefings are active</p>
-                      </div>
-                      <a href="/framer-agent/calendar" className="flex items-center gap-1 text-xs font-semibold shrink-0 px-2.5 py-1.5 rounded-lg"
-                        style={{ color: '#34D399', background: 'rgba(52,211,153,0.1)', border: '1px solid rgba(52,211,153,0.2)' }}>
-                        Manage <ChevronRight size={12} />
-                      </a>
-                    </div>
-                  ) : (
-                    <a href="/api/auth/google"
-                      className="flex items-center gap-3 w-full rounded-xl px-4 py-3.5 text-sm font-medium transition-all hover:opacity-90"
-                      style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-mid)', color: 'var(--text-primary)' }}>
-                      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="shrink-0">
-                        <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-                        <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-                        <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
-                        <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-                      </svg>
-                      <span className="flex-1 font-semibold">Connect Google Account</span>
-                      <ExternalLink size={13} style={{ color: 'var(--text-muted)' }} />
-                    </a>
-                  )}
-
-                  <div style={{ borderTop: '1px solid var(--border-subtle)' }} />
-
-                  {/* Auto-push toggle */}
-                  <label className="flex items-center justify-between cursor-pointer gap-4">
-                    <div>
-                      <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Auto-push study plan at 6:00 AM</p>
-                      <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Pushes today&apos;s blocks to Google Calendar daily</p>
-                    </div>
-                    <Toggle on={settings.calendarAutoPushEnabled} disabled={!googleConnected}
-                      onToggle={() => setSettings((s) => ({ ...s, calendarAutoPushEnabled: !s.calendarAutoPushEnabled }))} />
-                  </label>
-
-                  <div style={{ borderTop: '1px solid var(--border-subtle)' }} />
-
-                  {/* Services grid */}
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider mb-3" style={{ color: 'var(--text-muted)' }}>Connected services</p>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      {[
-                        { name: 'Calendar', desc: 'Study blocks & exams', icon: Calendar, live: true },
-                        { name: 'Email', desc: 'Morning briefings', icon: Mail, live: true },
-                        { name: 'Drive', desc: 'Syllabus & notes', icon: BookOpen, live: false },
-                        { name: 'Sheets', desc: 'Progress log', icon: BarChart2, live: false },
-                      ].map(({ name, desc, icon: Icon, live }) => (
-                        <div key={name} className="flex items-center gap-3 rounded-xl px-3.5 py-3"
-                          style={{
-                            background: live && googleConnected ? 'rgba(52,211,153,0.06)' : 'var(--bg-elevated)',
-                            border: live && googleConnected ? '1px solid rgba(52,211,153,0.16)' : '1px solid var(--border-subtle)',
-                          }}>
-                          <Icon size={14} style={{ color: live && googleConnected ? '#34D399' : 'var(--text-muted)' }} className="shrink-0" />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold" style={{ color: live && googleConnected ? '#6EE7B7' : 'var(--text-primary)' }}>{name}</p>
-                            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{live ? desc : 'Coming soon'}</p>
-                          </div>
-                          <StatusChip ok={live && googleConnected} label={live ? (googleConnected ? 'Active' : 'Off') : 'Soon'} />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  <a href="/framer-agent/calendar"
+                    className="flex items-center gap-3 w-full rounded-xl px-4 py-3 text-sm font-medium transition-all hover:opacity-90"
+                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-mid)', color: 'var(--text-primary)' }}>
+                    <Mail size={15} style={{ color: '#22D3EE' }} className="shrink-0" />
+                    <span className="flex-1 font-semibold">Email & Calendar integrations</span>
+                    <ChevronRight size={14} style={{ color: 'var(--text-muted)' }} />
+                  </a>
+                  <a href="/framer-agent/workflows"
+                    className="flex items-center gap-3 w-full rounded-xl px-4 py-3 text-sm font-medium transition-all hover:opacity-90"
+                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-mid)', color: 'var(--text-primary)' }}>
+                    <Zap size={15} style={{ color: 'var(--accent-violet)' }} className="shrink-0" />
+                    <span className="flex-1 font-semibold">Workflow automation builder</span>
+                    <ChevronRight size={14} style={{ color: 'var(--text-muted)' }} />
+                  </a>
                 </div>
               </div>
 
