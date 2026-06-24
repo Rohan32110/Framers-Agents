@@ -39,6 +39,12 @@ export async function runCalendarPush(): Promise<{ pushed: number; skipped: numb
     eligibleUsers.map(async (user) => {
       const tokens = user.googleTokens as GoogleTokens
       if (!tokens?.access_token && !tokens?.refresh_token) {
+        await db.insert(automationLog).values({
+          framEditUserId: user.framEditUserId,
+          actionType: 'calendar_push',
+          payload: { reason: 'no google tokens' },
+          status: 'skipped',
+        })
         return 'skipped'
       }
 
@@ -79,6 +85,12 @@ export async function runCalendarPush(): Promise<{ pushed: number; skipped: numb
       })
 
       if (todayPlan.blocks.length === 0) {
+        await db.insert(automationLog).values({
+          framEditUserId: user.framEditUserId,
+          actionType: 'calendar_push',
+          payload: { reason: 'no study blocks today' },
+          status: 'skipped',
+        })
         return 'skipped'
       }
 

@@ -7,6 +7,7 @@ import { groqWithFallback } from '@/lib/groq'
 import { asStudentContext, firstNameOf } from '@/lib/utils'
 import { buildTodayPlan } from '@/lib/agent/scheduler'
 import type { ExamOverride } from '@/lib/agent/merge-context'
+import { resolveFrom } from '@/lib/email'
 
 export const runtime = 'nodejs'
 
@@ -151,7 +152,7 @@ Format as clean HTML using <h2>, <ul><li>, <p>. Do NOT include <html>, <head>, o
     })
 
     await transporter.sendMail({
-      from: process.env.SMTP_FROM ?? `"Framer Agent" <onboarding@resend.dev>`,
+      from: resolveFrom(),
       to: emailTo,
       subject: `Your Study Briefing — ${todayStr}`,
       html: emailHtml,

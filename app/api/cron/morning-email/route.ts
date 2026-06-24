@@ -6,6 +6,7 @@ import nodemailer from 'nodemailer'
 import { groqWithFallback } from '@/lib/groq'
 import { asStudentContext, firstNameOf } from '@/lib/utils'
 import { isAuthorizedCron } from '@/lib/cron-auth'
+import { resolveFrom } from '@/lib/email'
 import { buildTodayPlan } from '@/lib/agent/scheduler'
 import type { ExamOverride } from '@/lib/agent/merge-context'
 
@@ -178,7 +179,7 @@ Do NOT include <html>, <head>, or <body> tags. Keep it concise — under 400 wor
 </html>`
 
       await transporter.sendMail({
-        from: process.env.SMTP_FROM ?? `"Framer Agent" <onboarding@resend.dev>`,
+        from: resolveFrom(),
         to: emailTo,
         subject: `Your Study Plan — ${todayStr}`,
         html: emailHtml,
