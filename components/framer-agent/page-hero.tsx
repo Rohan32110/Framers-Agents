@@ -99,7 +99,6 @@ export function PageHero({
         background: a.bg,
         border: `1px solid ${a.border}`,
         boxShadow: `0 8px 32px rgba(0,0,0,0.35), 0 0 0 1px ${a.border}`,
-        minHeight: '160px',
       }}
     >
       {/* Animated gradient border glow */}

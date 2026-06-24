@@ -18,14 +18,15 @@ export default function KnowledgeGraphPage() {
   return (
     <AppShell>
       <div className="flex flex-col h-full">
-        {/* Header */}
-        <div className="px-5 md:px-6 pt-5 pb-3 shrink-0">
+        {/* Header — compact to leave maximum space for the graph */}
+        <div className="px-5 md:px-6 pt-4 pb-2 shrink-0">
           <PageHero
             Icon={Network}
             eyebrow="Visualize"
             title="Knowledge Map"
             description={`${ctx?.courses?.length ?? 0} courses · ${ctx?.courses?.reduce((s, c) => s + (c.totalTopics ?? 0), 0) ?? 0} topics — zoom in to explore every subtopic and track completion.`}
             accentColor="cyan"
+            className="min-h-0!"
             stats={
               <>
                 <StatPill value={ctx?.courses?.length ?? 0} label="Courses" valueColor="#67E8F9" />

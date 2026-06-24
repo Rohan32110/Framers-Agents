@@ -131,7 +131,7 @@ function EntryRow({ entry, onToggle, pushed }: { entry: CalEntry; onToggle: (id:
   const rowColor = isStudy ? '#7C5CFC' : color
 
   return (
-    <div className={`flex items-center gap-3 px-4 py-3 border-b last:border-0 transition-all ${pushed ? 'opacity-40' : 'hover:bg-white/[0.02]'}`}
+    <div className={`flex items-center gap-3 px-4 py-3 border-b last:border-0 transition-all ${pushed ? 'opacity-40' : 'hover:bg-white/2'}`}
       style={{ borderColor: 'var(--border-subtle)' }}>
       <button onClick={() => !pushed && onToggle(entry.id)} disabled={pushed}
         className="w-4 h-4 rounded flex items-center justify-center shrink-0 transition-all"
@@ -245,20 +245,28 @@ export default function CalendarPage() {
       <div className="min-h-full flex flex-col">
 
         {/* ── Header ──────────────────────────────────────────────────── */}
-        <div className="relative overflow-hidden px-5 py-7 md:px-8 md:py-9 shrink-0"
-          style={{ background: 'linear-gradient(135deg, #0A0F1E 0%, #0D1426 60%, #0A0B14 100%)', borderBottom: '1px solid var(--border-subtle)' }}>
-          <div className="pointer-events-none absolute -top-10 right-0 w-64 h-64 rounded-full opacity-20"
+        <div className="page-hero relative overflow-hidden px-5 py-6 md:px-8 md:py-7 shrink-0"
+          style={{ background: 'linear-gradient(135deg, #071A12 0%, #0B2018 50%, #071A12 100%)', borderBottom: '1px solid rgba(52,211,153,0.15)', border: '1px solid rgba(52,211,153,0.18)' }}>
+          {/* Glows */}
+          <div className="pointer-events-none absolute -top-10 right-0 w-64 h-64 rounded-full opacity-25"
             style={{ background: 'radial-gradient(circle, rgba(52,211,153,0.5) 0%, transparent 70%)', filter: 'blur(40px)' }} />
-          <div className="pointer-events-none absolute inset-0 opacity-[0.025]"
-            style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.5) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.5) 1px,transparent 1px)', backgroundSize: '28px 28px' }} />
+          <div className="pointer-events-none absolute -bottom-8 left-1/4 w-48 h-48 rounded-full opacity-10"
+            style={{ background: 'radial-gradient(circle, rgba(6,182,212,0.6) 0%, transparent 70%)', filter: 'blur(30px)' }} />
+          {/* Dot grid */}
+          <div className="pointer-events-none absolute inset-0"
+            style={{ backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.06) 1px, transparent 1px)', backgroundSize: '22px 22px' }} />
+          {/* Shimmer */}
+          <div className="pointer-events-none absolute inset-0 rounded-sm"
+            style={{ background: 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.03) 50%, transparent 100%)', animation: 'shimmer-slide 4s ease-in-out infinite' }} />
 
-          <div className="relative flex items-center gap-5 max-w-4xl">
+          <div className="relative flex items-center gap-5">
             <div className="flex-1">
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] mb-2" style={{ color: '#6EE7B7' }}>Integrations</p>
-              <h1 className="text-2xl md:text-3xl font-bold text-white mb-1.5 leading-tight" style={{ fontFamily: 'var(--font-display)' }}>
+              <p className="hero-eyebrow text-[10px] font-bold uppercase tracking-[0.16em] mb-2" style={{ color: '#6EE7B7' }}>Integrations</p>
+              <h1 className="text-2xl md:text-3xl font-bold leading-tight mb-1.5"
+                style={{ color: '#FFFFFF', fontFamily: 'var(--font-display)', letterSpacing: '-0.025em', textShadow: '0 2px 12px rgba(0,0,0,0.4)' }}>
                 Google Integrations
               </h1>
-              <p className="text-sm max-w-lg leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              <p className="text-sm max-w-lg leading-relaxed" style={{ color: 'rgba(255,255,255,0.55)' }}>
                 Push your 7-day study plan and exam dates straight to Google Calendar. Connect once and Framer handles the rest.
               </p>
               <div className="flex flex-wrap gap-2 mt-4">
@@ -268,20 +276,21 @@ export default function CalendarPage() {
                   { label: 'Exams', value: String(examCount), color: '#F87171' },
                   { label: 'Study blocks', value: String(studyCount), color: '#A78BFA' },
                 ].map((s) => (
-                  <div key={s.label} className="flex items-center gap-1.5 rounded-full px-2.5 py-1"
-                    style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.09)' }}>
-                    <span className="text-xs font-bold" style={{ color: s.color }}>{s.value}</span>
-                    <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{s.label}</span>
+                  <div key={s.label} className="stat-pill flex flex-col items-center gap-0.5 px-3.5 py-2 rounded-xl"
+                    style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(8px)' }}>
+                    <span className="text-base font-bold leading-none" style={{ color: s.color, fontFamily: 'var(--font-display)' }}>{s.value}</span>
+                    <span className="text-[9px] font-bold uppercase tracking-[0.12em]" style={{ color: 'rgba(255,255,255,0.40)' }}>{s.label}</span>
                   </div>
                 ))}
               </div>
             </div>
-            <div className="hidden md:block shrink-0 relative">
-              <div className="absolute inset-0 rounded-full opacity-30 animate-pulse-slow"
-                style={{ background: 'radial-gradient(circle, rgba(52,211,153,0.5) 0%, transparent 70%)', filter: 'blur(16px)' }} />
-              <div className="relative w-20 h-20">
-                <Image src="/photos/frameragent.png" alt="Framer" fill className="object-contain animate-float"
-                  style={{ filter: 'drop-shadow(0 0 14px rgba(52,211,153,0.4))' }} />
+            <div className="hidden md:flex shrink-0 items-center justify-center self-center" style={{ marginRight: '-8px' }}>
+              <div className="relative">
+                <div className="absolute inset-0 rounded-full"
+                  style={{ background: 'radial-gradient(circle, rgba(52,211,153,0.4) 0%, transparent 70%)', filter: 'blur(20px)', transform: 'scale(1.4)' }} />
+                <Image src="/frameragent.png" alt="Framer" width={100} height={100}
+                  className="relative drop-shadow-2xl"
+                  style={{ filter: 'drop-shadow(0 0 20px rgba(52,211,153,0.4)) drop-shadow(0 4px 12px rgba(0,0,0,0.5))', animation: 'mascot-float 4s ease-in-out infinite' }} />
               </div>
             </div>
           </div>
