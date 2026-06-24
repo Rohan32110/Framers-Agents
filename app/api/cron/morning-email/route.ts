@@ -35,12 +35,23 @@ function dhakaNow(): { hour: number; minute: number; dateStr: string } {
  * without an HTTP self-request.
  */
 export async function runMorningEmails(): Promise<{ sent: number; skipped: number; failed: number; total: number }> {
-  const { dateStr } = dhakaNow()
+  const { hour, minute, dateStr } = dhakaNow()
 
-  const users = await db
+  const enabled = await db
     .select()
     .from(studySettings)
     .where(eq(studySettings.morningEmailEnabled, true))
+
+  // Only email users whose chosen send time falls in the CURRENT 15-min Dhaka
+  // window. This honors the per-user "Send at" setting — an external scheduler
+  // (GitHub Actions) pings this endpoint every 15 min so each window is covered.
+  const nowWindow = Math.floor(minute / 15) * 15
+  const users = enabled.filter((u) => {
+    const chosen = (u.morningBriefingTime ?? '09:00').slice(0, 5)
+    const [ch, cm] = chosen.split(':').map(Number)
+    if (!Number.isFinite(ch)) return false
+    return ch === hour && Math.floor((cm || 0) / 15) * 15 === nowWindow
+  })
 
   if (users.length === 0) {
     return { sent: 0, skipped: 0, failed: 0, total: 0 }
