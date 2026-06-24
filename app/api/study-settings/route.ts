@@ -39,6 +39,7 @@ export async function GET(request: Request) {
       morningEmailAddress: null,
       examDateOverrides: [],
       calendarAutoPushEnabled: false,
+      googleConnected: false,
     })
   }
 
@@ -51,6 +52,8 @@ export async function GET(request: Request) {
     morningEmailAddress: row.morningEmailAddress,
     examDateOverrides: row.examDateOverrides,
     calendarAutoPushEnabled: row.calendarAutoPushEnabled ?? false,
+    // Boolean only — never leak the raw tokens to the browser.
+    googleConnected: row.googleTokens != null,
   })
 }
 

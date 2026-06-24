@@ -162,7 +162,7 @@ const [settings, setSettings] = useState<StudySettingsState>({
           examDateOverrides: data.examDateOverrides ?? [],
           calendarAutoPushEnabled: data.calendarAutoPushEnabled ?? false,
         })
-        setGoogleConnected(!!data.googleTokens)
+        setGoogleConnected(!!data.googleConnected)
       }
     } catch { /* use defaults */ }
   }, [accessToken])
