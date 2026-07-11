@@ -1,9 +1,10 @@
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { getStudentContext } from '@/lib/agent/context'
 import { runAgentLoop } from '@/lib/agent/loop'
 import { firstNameOf } from '@/lib/utils'
 import { buildNowContext } from '@/lib/agent/merge-context'
+import { userIdFromBearer } from '@/lib/cron-auth'
 import type { StudentContext as ApiStudentContext } from '@/lib/framedit-api'
 import type { ActionContext } from '@/lib/agent/actions'
 
@@ -15,18 +16,14 @@ import type { ActionContext } from '@/lib/agent/actions'
  * urgent (e.g. push a reminder for an exam in <48h with low progress). It then
  * returns a short briefing. This is perceive→reason→act, not templating.
  */
-export async function GET() {
-  const supabase = await createSupabaseServerClient()
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser()
-
-  if (error || !user) {
+export async function GET(request: Request) {
+  const userId = await userIdFromBearer(request.headers.get('Authorization'))
+  if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  const supabase = await createSupabaseAdminClient()
 
-  const ctx = await getStudentContext(user.id)
+  const ctx = await getStudentContext(userId)
   if (!ctx) {
     return NextResponse.json({ error: 'Could not load student context' }, { status: 500 })
   }
@@ -39,7 +36,7 @@ export async function GET() {
   // used here (courses, upcomingEvents); bridge with a structural cast.
   const loopCtx = ctx as unknown as ApiStudentContext
   const actionCtx: ActionContext = {
-    userId: user.id,
+    userId,
     supabase,
     courses: (ctx.courses ?? []) as ActionContext['courses'],
   }

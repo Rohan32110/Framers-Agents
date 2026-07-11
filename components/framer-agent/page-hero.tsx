@@ -6,8 +6,8 @@ interface PageHeroProps {
   eyebrow?: string
   title: string
   description: string
-  stats?: ReactNode        // pill row shown below description
-  aside?: ReactNode        // legacy slot — ignored (use stats instead)
+  stats?: ReactNode        // pill row shown in the hero
+  aside?: ReactNode        // card rendered BESIDE the hero (e.g. <AgentActivity/>)
   className?: string
   accentColor?: 'violet' | 'cyan' | 'amber' | 'red' | 'green'
 }
@@ -87,55 +87,61 @@ export function PageHero({
 }: PageHeroProps) {
   const a = accentMap[accentColor]
 
-  // Legacy: if only `aside` is passed (old pages), render it in stats position
-  const statsContent = stats ?? aside
-
-  return (
+  const hero = (
     <header
-      className={`page-hero relative overflow-hidden rounded-lg ${className}`}
+      className={`page-hero relative overflow-hidden rounded-xl flex-1 min-w-0 ${className}`}
       data-accent={accentColor}
       style={{
         background: a.bg,
         border: `1px solid ${a.border}`,
-        boxShadow: `0 2px 16px rgba(0,0,0,0.20)`,
+        boxShadow: `0 4px 24px rgba(0,0,0,0.22)`,
       }}
     >
-      {/* Soft accent glow — flat & subtle */}
+      {/* Soft accent glow */}
       <div
-        className="pointer-events-none absolute inset-0 rounded-lg"
+        className="pointer-events-none absolute inset-0 rounded-xl"
         style={{
-          background: `linear-gradient(100deg, ${a.glow} 0%, transparent 55%)`,
-          opacity: 0.35,
+          background: `linear-gradient(100deg, ${a.glow} 0%, transparent 58%)`,
+          opacity: 0.4,
+        }}
+        aria-hidden="true"
+      />
+      {/* Subtle grid texture for an agentic feel */}
+      <div
+        className="pointer-events-none absolute inset-0 rounded-xl"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle at 1px 1px, rgba(255,255,255,0.05) 1px, transparent 0)',
+          backgroundSize: '22px 22px',
+          opacity: 0.5,
         }}
         aria-hidden="true"
       />
 
-      {/* Content — slim single row */}
-      <div className="relative flex items-center justify-between gap-4 px-5 py-3.5 md:px-6">
-
-        {/* Left: small mark + title (eyebrow inline) + thin description */}
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="shrink-0 hidden sm:block relative w-8 h-8">
+      {/* Content — ~2x thicker, two-line layout with breathing room */}
+      <div className="relative flex flex-col justify-center gap-3 px-6 py-6 md:px-8 md:py-7 min-h-28 md:min-h-32">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="shrink-0 relative w-11 h-11 md:w-12 md:h-12">
             <Image
               src="/frameragent.png"
               alt=""
               fill
               className="object-contain"
-              style={{ filter: `drop-shadow(0 0 8px ${a.glow})` }}
+              style={{ filter: `drop-shadow(0 0 12px ${a.glow})` }}
               aria-hidden="true"
             />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-baseline gap-2.5 min-w-0">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-3 min-w-0">
               <h1
-                className="text-lg md:text-xl font-semibold leading-tight truncate"
+                className="text-xl md:text-2xl font-semibold leading-tight truncate"
                 style={{ color: '#FFFFFF', fontFamily: 'var(--font-display)', letterSpacing: '-0.02em' }}
               >
                 {title}
               </h1>
               {eyebrow && (
                 <span
-                  className="hidden md:inline text-[10px] font-semibold uppercase tracking-[0.16em] shrink-0"
+                  className="hidden md:inline text-[10px] font-semibold uppercase tracking-[0.18em] shrink-0"
                   style={{ color: a.eyebrow }}
                 >
                   {eyebrow}
@@ -143,21 +149,34 @@ export function PageHero({
               )}
             </div>
             <p
-              className="text-xs leading-snug truncate hidden sm:block"
-              style={{ color: 'rgba(255,255,255,0.55)' }}
+              className="text-[13px] md:text-sm leading-snug mt-1 line-clamp-2"
+              style={{ color: 'rgba(255,255,255,0.62)' }}
             >
               {description}
             </p>
           </div>
         </div>
 
-        {/* Right: inline stats */}
-        {statsContent && (
-          <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
-            {statsContent}
+        {/* Stats row */}
+        {stats && (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {stats}
           </div>
         )}
       </div>
     </header>
   )
+
+  // When an aside (e.g. the live agent-activity card) is provided, lay it out
+  // beside the hero on wide screens and stacked below on narrow ones.
+  if (aside) {
+    return (
+      <div className="flex flex-col lg:flex-row gap-3 items-stretch">
+        {hero}
+        <div className="w-full lg:w-75 xl:w-85 shrink-0">{aside}</div>
+      </div>
+    )
+  }
+
+  return hero
 }

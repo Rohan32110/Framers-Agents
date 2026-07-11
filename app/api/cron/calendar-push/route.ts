@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { studySettings, studentCache, automationLog } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
+import { eq, and, gte } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { asStudentContext } from '@/lib/utils'
 import { isAuthorizedCron } from '@/lib/cron-auth'
@@ -11,6 +11,7 @@ import {
 } from '@/lib/google-calendar'
 import { buildTodayPlan } from '@/lib/agent/scheduler'
 import type { ExamOverride } from '@/lib/agent/merge-context'
+import { getCarryForward, dhakaDateStr } from '@/lib/agent/block-status'
 
 export const runtime = 'nodejs'
 
@@ -35,6 +36,12 @@ export async function runCalendarPush(): Promise<{ pushed: number; skipped: numb
     return { pushed: 0, skipped: 0, failed: 0, total: 0 }
   }
 
+  // Dhaka date for idempotency guard (same pattern as morning_email).
+  const dhakaNow = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date())
+  const startOfDhakaDay = new Date(`${dhakaNow}T00:00:00+06:00`)
+
   const results = await Promise.allSettled(
     eligibleUsers.map(async (user) => {
       const tokens = user.googleTokens as GoogleTokens
@@ -47,6 +54,21 @@ export async function runCalendarPush(): Promise<{ pushed: number; skipped: numb
         })
         return 'skipped'
       }
+
+      // Idempotency: skip if we already pushed today for this user.
+      const alreadyPushed = await db
+        .select({ id: automationLog.id })
+        .from(automationLog)
+        .where(
+          and(
+            eq(automationLog.framEditUserId, user.framEditUserId),
+            eq(automationLog.actionType, 'calendar_push'),
+            eq(automationLog.status, 'success'),
+            gte(automationLog.executedAt, startOfDhakaDay)
+          )
+        )
+        .limit(1)
+      if (alreadyPushed.length > 0) return 'skipped'
 
       // Load cached student context
       const cacheRows = await db
@@ -75,6 +97,9 @@ export async function runCalendarPush(): Promise<{ pushed: number; skipped: numb
       const startTime = user.preferredStartTime ?? '09:00'
       const overrides = (user.examDateOverrides ?? []) as ExamOverride[]
 
+      // Carry forward yesterday's skipped / too-hard blocks into today's plan.
+      const carryForward = await getCarryForward(user.framEditUserId, dhakaDateStr())
+
       // Build today's study plan
       const todayPlan = buildTodayPlan({
         courses: ctx.courses ?? [],
@@ -82,6 +107,7 @@ export async function runCalendarPush(): Promise<{ pushed: number; skipped: numb
         overrides,
         studyHoursPerDay: studyHours,
         preferredStartTime: startTime,
+        carryForward,
       })
 
       if (todayPlan.blocks.length === 0) {
@@ -95,13 +121,14 @@ export async function runCalendarPush(): Promise<{ pushed: number; skipped: numb
       }
 
       // Push today's study blocks to Google Calendar
+      const stripTz = (dt: string) => dt.replace(/([+-]\d{2}:\d{2}|Z)$/, '')
       const eventsCreated: string[] = []
       for (const block of todayPlan.blocks) {
         await createCalendarEvent(accessToken, {
           summary: `[Framer] Study: ${block.courseCode}`,
           description: `Framer Agent daily study push.\n\nCourse: ${block.courseName}\nProgress: ${block.progressPercent}%\n\nFocus:\n${block.subtopics.map((s) => `• ${s}`).join('\n') || 'Continue from where you left off'}\n\n${block.reason}\n\n⚡ Auto-pushed by Framer Agent at 6:00 AM`,
-          startDateTime: `${block.startISO}+06:00`,
-          endDateTime: `${block.endISO}+06:00`,
+          startDateTime: `${stripTz(block.startISO)}+06:00`,
+          endDateTime: `${stripTz(block.endISO)}+06:00`,
           colorId: '9',
         })
         eventsCreated.push(`${block.courseCode} ${block.startLabel}`)

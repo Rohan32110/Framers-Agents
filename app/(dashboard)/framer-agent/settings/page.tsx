@@ -1,4 +1,5 @@
 'use client'
+export const dynamic = 'force-dynamic'
 
 import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
@@ -10,8 +11,9 @@ import Image from 'next/image'
 import {
   LogOut, User, Bell, CheckCircle,
   Clock, Plus, Trash2, AlertTriangle, Save, Mail, BarChart2,
-  Loader2, ChevronRight, Zap
+  Loader2, ChevronRight, Zap, Sun, Moon
 } from 'lucide-react'
+import { useTheme } from '@/lib/use-theme'
 
 interface ExamOverride { courseCode: string; date: string }
 
@@ -119,6 +121,7 @@ function FeasibilityAlert({ ctx, hoursPerDay, examOverrides }: {
 export default function SettingsPage() {
   const { ctx, accessToken } = useStudentData()
   const router = useRouter()
+  const { dark, toggle } = useTheme()
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
@@ -442,6 +445,47 @@ const [settings, setSettings] = useState<StudySettingsState>({
                     <span className="flex-1 font-semibold">Workflow automation builder</span>
                     <ChevronRight size={14} style={{ color: 'var(--text-muted)' }} />
                   </a>
+                </div>
+              </div>
+
+              {/* Card: Appearance & agent status (moved here from the sidebar). */}
+              <div className="rounded-xl px-6 py-5"
+                style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+                <p className="text-sm font-semibold mb-4" style={{ color: 'var(--text-primary)' }}>Appearance & status</p>
+
+                {/* Dark mode toggle */}
+                <button onClick={toggle}
+                  className="w-full flex items-center justify-between px-4 py-3 rounded-xl mb-4 transition-all hover:opacity-90"
+                  style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                  <span className="flex items-center gap-2.5">
+                    {dark ? <Sun size={15} style={{ color: '#FBBF24' }} /> : <Moon size={15} style={{ color: '#A78BFA' }} />}
+                    <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{dark ? 'Light mode' : 'Dark mode'}</span>
+                  </span>
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{dark ? 'On' : 'Off'}</span>
+                </button>
+
+                {/* Agent status — reflects what's actually enabled. */}
+                <div className="rounded-xl p-3.5" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                  <div className="flex items-center gap-2 mb-2.5">
+                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: '#10B981', animation: 'pulse-slow 2s ease-in-out infinite' }} />
+                    <p className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>Agent online</p>
+                  </div>
+                  <div className="flex gap-1.5 flex-wrap">
+                    {[
+                      { label: 'Calendar', on: googleConnected && settings.calendarAutoPushEnabled },
+                      { label: 'Email', on: settings.morningEmailEnabled },
+                    ].map((s) => (
+                      <span key={s.label}
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-md"
+                        style={{
+                          background: s.on ? 'rgba(52,211,153,0.1)' : 'rgba(148,163,184,0.08)',
+                          border: `1px solid ${s.on ? 'rgba(52,211,153,0.22)' : 'var(--border-subtle)'}`,
+                          color: s.on ? '#34D399' : 'var(--text-muted)',
+                        }}>
+                        {s.label} {s.on ? 'on' : 'off'}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
 

@@ -1,7 +1,11 @@
 'use client'
 
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { ArrowUp, Sparkles } from 'lucide-react'
+import { ArrowUp, Sparkles, History, Plus, Trash2 } from 'lucide-react'
+import {
+  listSessions, loadSession, saveSession, deleteSession, newSessionId,
+  type StoredMessage,
+} from '@/lib/chat-history'
 import ReactMarkdown from 'react-markdown'
 import type { StudentContext } from '@/lib/framedit-api'
 import { firstNameOf } from '@/lib/utils'
@@ -37,6 +41,9 @@ interface AgentChatProps {
   studyHours?: number
   preferredStartTime?: string
   examOverrides?: Array<{ courseCode: string; date: string }>
+  preferredModel?: string | null
+  /** Framedit access token — passed to plan cards for calendar push + status. */
+  accessToken?: string | null
 }
 
 // ── Quick actions ─────────────────────────────────────────────────────────────
@@ -58,13 +65,42 @@ const QUICK_ACTIONS: QuickAction[] = [
 
 // ── Parse structured blocks from AI response ──────────────────────────────────
 
+/**
+ * Find the first balanced JSON object containing `"type"` and return its
+ * [start, end) span. Brace-balanced so it works even when the model forgets to
+ * close a ```json fence or writes prose right after the object.
+ */
+function findStructuredSpan(content: string): { start: number; end: number } | null {
+  const marker = content.indexOf('"type"')
+  if (marker === -1) return null
+  const start = content.lastIndexOf('{', marker)
+  if (start === -1) return null
+  let depth = 0
+  let inStr = false
+  let escaped = false
+  for (let i = start; i < content.length; i++) {
+    const ch = content[i]
+    if (inStr) {
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inStr = false
+      continue
+    }
+    if (ch === '"') inStr = true
+    else if (ch === '{') depth++
+    else if (ch === '}') {
+      depth--
+      if (depth === 0) return { start, end: i + 1 }
+    }
+  }
+  return null
+}
+
 function parseStructured(content: string): StructuredBlock | undefined {
-  // Try fenced code block first
-  const fenced = content.match(/```json\s*([\s\S]*?)```/)
-  const raw = fenced?.[1] ?? content.match(/(\{[\s\S]*"type"[\s\S]*\})/)?.[1]
-  if (!raw) return undefined
+  const span = findStructuredSpan(content)
+  if (!span) return undefined
   try {
-    const parsed = JSON.parse(raw)
+    const parsed = JSON.parse(content.slice(span.start, span.end))
     if (parsed.type === 'study_plan' && Array.isArray(parsed.blocks)) return parsed
     if (parsed.type === 'quiz' && Array.isArray(parsed.questions)) return parsed
     if (parsed.type === 'checklist' && Array.isArray(parsed.tasks)) return parsed
@@ -72,12 +108,21 @@ function parseStructured(content: string): StructuredBlock | undefined {
   return undefined
 }
 
-// Strip the JSON block from displayed markdown text
+// Remove the JSON object (and any wrapping ```json fence) from displayed text,
+// leaving only the human-readable prose around it.
 function stripStructured(content: string): string {
-  return content
-    .replace(/```json[\s\S]*?```/g, '')
-    .replace(/\{[\s\S]*"type"[\s\S]*\}/g, '')
-    .trim()
+  const span = findStructuredSpan(content)
+  if (!span) return content.trim()
+  // Expand the cut to swallow an opening ```json fence and a trailing ``` if present.
+  let from = span.start
+  let to = span.end
+  const before = content.slice(0, from)
+  const fenceMatch = before.match(/```(?:json)?\s*$/)
+  if (fenceMatch) from -= fenceMatch[0].length
+  const after = content.slice(to)
+  const closeMatch = after.match(/^\s*```/)
+  if (closeMatch) to += closeMatch[0].length
+  return (content.slice(0, from) + content.slice(to)).replace(/\n{3,}/g, '\n\n').trim()
 }
 
 // ── Typing indicator ──────────────────────────────────────────────────────────
@@ -166,9 +211,11 @@ function QuizPickerFlow({
 function AssistantMessage({
   message,
   onFeedback,
+  accessToken,
 }: {
   message: Message
   onFeedback: (id: string, positive: boolean) => void
+  accessToken?: string | null
 }) {
   const textContent = message.structured
     ? stripStructured(message.content)
@@ -180,21 +227,28 @@ function AssistantMessage({
         style={{ background: 'rgba(124,92,252,0.15)', border: '1px solid rgba(124,92,252,0.25)' }}>
         <Sparkles size={13} style={{ color: '#A78BFA' }} />
       </div>
-      <div className="max-w-[85%] flex flex-col gap-2">
+      <div className="max-w-[85%] min-w-0 flex flex-col gap-2">
         {textContent && (
-          <div className="rounded-lg rounded-bl-sm px-4 py-3 text-sm leading-relaxed"
+          <div className="rounded-lg rounded-bl-sm px-4 py-3 text-sm leading-relaxed overflow-hidden"
             style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}>
-            <div className="prose-sm max-w-none">
+            <div className="prose-sm max-w-none wrap-break-word">
               <ReactMarkdown
                 components={{
-                  p: ({ children }) => <p className="mb-2 last:mb-0" style={{ color: 'var(--text-primary)' }}>{children}</p>,
+                  p: ({ children }) => <p className="mb-2 last:mb-0 wrap-break-word" style={{ color: 'var(--text-primary)' }}>{children}</p>,
                   strong: ({ children }) => <strong className="font-semibold" style={{ color: 'var(--accent-violet)' }}>{children}</strong>,
                   ul: ({ children }) => <ul className="list-none space-y-1 my-2">{children}</ul>,
                   li: ({ children }) => (
                     <li className="flex items-start gap-2">
                       <span className="w-1.5 h-1.5 rounded-full mt-2 shrink-0" style={{ background: '#7C5CFC' }} />
-                      <span style={{ color: 'var(--text-primary)' }}>{children}</span>
+                      <span className="min-w-0 wrap-break-word" style={{ color: 'var(--text-primary)' }}>{children}</span>
                     </li>
+                  ),
+                  // Any code/pre the model emits must wrap, never force the chat wider.
+                  code: ({ children }) => (
+                    <code className="whitespace-pre-wrap break-all text-xs" style={{ color: 'var(--text-secondary)' }}>{children}</code>
+                  ),
+                  pre: ({ children }) => (
+                    <pre className="whitespace-pre-wrap break-all text-xs overflow-x-auto max-w-full" style={{ margin: 0 }}>{children}</pre>
                   ),
                 }}
               >
@@ -212,6 +266,7 @@ function AssistantMessage({
           <StudyPlanBlock
             blocks={message.structured.blocks}
             storageKey={`study-plan-msg-${message.id}`}
+            accessToken={accessToken}
           />
         )}
         {message.structured?.type === 'quiz' && (
@@ -236,28 +291,81 @@ function AssistantMessage({
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function AgentChat({ initialContext, loading = false, initialPrompt, studyHours, preferredStartTime, examOverrides }: AgentChatProps) {
+function makeWelcome(ctx: StudentContext | null): Message {
+  const firstName = firstNameOf(ctx?.student, 'there')
+  return {
+    id: 'welcome',
+    role: 'assistant',
+    content: `Hey ${firstName}! I know your courses, upcoming exams, and syllabus progress. What do you want to work on today?`,
+    timestamp: new Date(),
+  }
+}
+
+// Convert stored (string-date) messages back into runtime Messages.
+function hydrate(stored: StoredMessage[]): Message[] {
+  return stored.map((m) => ({
+    id: m.id,
+    role: m.role,
+    content: m.content,
+    timestamp: new Date(m.timestamp),
+    structured: m.structured as Message['structured'],
+    showFeedback: m.showFeedback,
+  }))
+}
+
+function dehydrate(messages: Message[]): StoredMessage[] {
+  return messages.map((m) => ({
+    id: m.id,
+    role: m.role,
+    content: m.content,
+    timestamp: m.timestamp.toISOString(),
+    structured: m.structured,
+    showFeedback: m.showFeedback,
+  }))
+}
+
+export function AgentChat({ initialContext, loading = false, initialPrompt, studyHours, preferredStartTime, examOverrides, preferredModel, accessToken }: AgentChatProps) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [welcomed, setWelcomed] = useState(false)
   const [activeFlow, setActiveFlow] = useState<'quiz' | 'explain' | null>(null)
   const [initialPromptSent, setInitialPromptSent] = useState(false)
+  // Multi-session history (ChatGPT-style). `sessionId` is the active conversation.
+  const [sessionId, setSessionId] = useState<string>('')
+  const [sessions, setSessions] = useState<ReturnType<typeof listSessions>>([])
+  const [historyOpen, setHistoryOpen] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
+  const refreshSessions = useCallback(() => setSessions(listSessions()), [])
+
+  // First mount: open the most recent session if any, else start a new one.
   useEffect(() => {
     if (initialContext && !welcomed) {
-      const firstName = firstNameOf(initialContext.student, 'there')
-      setMessages([{
-        id: 'welcome',
-        role: 'assistant',
-        content: `Hey ${firstName}! I know your courses, upcoming exams, and syllabus progress. What do you want to work on today?`,
-        timestamp: new Date(),
-      }])
+      const all = listSessions()
+      setSessions(all)
+      const welcome = makeWelcome(initialContext)
+      if (all.length > 0) {
+        const latest = loadSession(all[0].id)
+        setSessionId(all[0].id)
+        setMessages(latest ? [welcome, ...hydrate(latest.messages)] : [welcome])
+      } else {
+        setSessionId(newSessionId())
+        setMessages([welcome])
+      }
       setWelcomed(true)
     }
   }, [initialContext, welcomed])
+
+  // Persist the active session on every change.
+  useEffect(() => {
+    if (!welcomed || !sessionId) return
+    const hasRealContent = messages.some((m) => m.id !== 'welcome')
+    if (!hasRealContent) return
+    saveSession(sessionId, dehydrate(messages))
+    refreshSessions()
+  }, [messages, welcomed, sessionId, refreshSessions])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -280,11 +388,22 @@ export function AgentChat({ initialContext, loading = false, initialPrompt, stud
       setInput('')
       if (textareaRef.current) textareaRef.current.style.height = 'auto'
       setIsLoading(true)
+      // Tell the Agent Activity card (in the sidebar) to show a live "working"
+      // state immediately, instead of looking idle until the next 6s poll.
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('framer:agent-working', { detail: { working: true } }))
+      }
 
       try {
         const res = await fetch('/api/agent/chat', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            // Without this the server can't identify the user, so the agent's
+            // write-tools (memory, progress, calendar) stay disabled and nothing
+            // logs to the Agent Actions feed. This is what makes the agent "act".
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          },
           body: JSON.stringify({
             message: trimmed,
             studentContext: initialContext,
@@ -295,6 +414,7 @@ export function AgentChat({ initialContext, loading = false, initialPrompt, stud
             studyHours: studyHours ?? null,
             preferredStartTime: preferredStartTime ?? null,
             examOverrides: examOverrides ?? [],
+            preferredModel: preferredModel ?? null,
           }),
         })
 
@@ -334,9 +454,12 @@ export function AgentChat({ initialContext, loading = false, initialPrompt, stud
         ])
       } finally {
         setIsLoading(false)
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('framer:agent-working', { detail: { working: false } }))
+        }
       }
     },
-    [messages, isLoading, initialContext, studyHours, preferredStartTime, examOverrides]
+    [messages, isLoading, initialContext, studyHours, preferredStartTime, examOverrides, preferredModel, accessToken]
   )
 
   // Auto-send initialPrompt (e.g. from topic picker on progress page).
@@ -365,6 +488,30 @@ export function AgentChat({ initialContext, loading = false, initialPrompt, stud
     }
   }
 
+  function startNewChat() {
+    setSessionId(newSessionId())
+    setMessages([makeWelcome(initialContext)])
+    setActiveFlow(null)
+    setHistoryOpen(false)
+    setInput('')
+  }
+
+  function openSession(id: string) {
+    const session = loadSession(id)
+    setSessionId(id)
+    setMessages(session ? [makeWelcome(initialContext), ...hydrate(session.messages)] : [makeWelcome(initialContext)])
+    setActiveFlow(null)
+    setHistoryOpen(false)
+  }
+
+  function removeSession(id: string, e: React.MouseEvent) {
+    e.stopPropagation()
+    deleteSession(id)
+    refreshSessions()
+    // If we deleted the active session, start fresh.
+    if (id === sessionId) startNewChat()
+  }
+
   if (loading) {
     return (
       <div className="flex flex-col h-full items-center justify-center gap-3">
@@ -379,6 +526,74 @@ export function AgentChat({ initialContext, loading = false, initialPrompt, stud
 
   return (
     <div className="flex flex-col h-full" style={{ background: 'var(--bg-base)' }}>
+      {/* History / New chat bar */}
+      <div className="relative shrink-0 flex items-center justify-between px-4 py-2"
+        style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border-subtle)' }}>
+        <button
+          onClick={() => setHistoryOpen((v) => !v)}
+          className="flex items-center gap-1.5 text-xs font-medium rounded-lg px-2.5 py-1.5 transition-colors"
+          style={{ color: 'var(--text-secondary)' }}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--bg-card)' }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+        >
+          <History size={14} />
+          History
+          {sessions.length > 0 && (
+            <span className="text-[10px] rounded-full px-1.5 py-0.5" style={{ background: 'rgba(124,92,252,0.15)', color: '#A78BFA' }}>
+              {sessions.length}
+            </span>
+          )}
+        </button>
+        <button
+          onClick={startNewChat}
+          className="flex items-center gap-1.5 text-xs font-medium rounded-lg px-2.5 py-1.5 transition-colors"
+          style={{ color: '#A78BFA' }}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'rgba(124,92,252,0.1)' }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+        >
+          <Plus size={14} />
+          New chat
+        </button>
+
+        {/* History dropdown */}
+        {historyOpen && (
+          <>
+            <div className="fixed inset-0 z-10" onClick={() => setHistoryOpen(false)} />
+            <div className="absolute left-4 top-full mt-1 z-20 w-72 max-h-80 overflow-y-auto rounded-xl py-1.5 shadow-xl"
+              style={{ background: 'var(--bg-card)', border: '1px solid var(--border-mid)' }}>
+              {sessions.length === 0 ? (
+                <p className="px-3 py-4 text-xs text-center" style={{ color: 'var(--text-muted)' }}>
+                  No past chats yet.
+                </p>
+              ) : (
+                sessions.map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => openSession(s.id)}
+                    className="group w-full flex items-center gap-2 px-3 py-2 text-left transition-colors"
+                    style={{ background: s.id === sessionId ? 'rgba(124,92,252,0.1)' : 'transparent' }}
+                    onMouseEnter={(e) => { if (s.id !== sessionId) (e.currentTarget as HTMLElement).style.background = 'var(--bg-surface)' }}
+                    onMouseLeave={(e) => { if (s.id !== sessionId) (e.currentTarget as HTMLElement).style.background = 'transparent' }}
+                  >
+                    <History size={12} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
+                    <span className="flex-1 min-w-0 truncate text-xs" style={{ color: 'var(--text-primary)' }}>
+                      {s.title}
+                    </span>
+                    <span
+                      onClick={(e) => removeSession(s.id, e)}
+                      className="shrink-0 opacity-0 group-hover:opacity-100 transition-opacity p-1 rounded hover:bg-red-500/10"
+                      title="Delete chat"
+                    >
+                      <Trash2 size={12} style={{ color: '#F87171' }} />
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
       {/* Messages scroll area */}
       <div className="flex-1 overflow-y-auto px-4 py-5 flex flex-col gap-4">
         {messages.map((msg) =>
@@ -393,7 +608,7 @@ export function AgentChat({ initialContext, loading = false, initialPrompt, stud
               </div>
             </div>
           ) : (
-            <AssistantMessage key={msg.id} message={msg} onFeedback={handleFeedback} />
+            <AssistantMessage key={msg.id} message={msg} onFeedback={handleFeedback} accessToken={accessToken} />
           )
         )}
 

@@ -1,4 +1,5 @@
 'use client'
+export const dynamic = 'force-dynamic'
 
 import { useState } from 'react'
 import { ChevronDown, AlertCircle, ArrowUp, Minus, BarChart2, ArrowRight } from 'lucide-react'

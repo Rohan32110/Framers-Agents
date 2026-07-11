@@ -8,6 +8,7 @@ import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { runAgentLoop } from '@/lib/agent/loop'
 import { buildNowContext, type ExamOverride } from '@/lib/agent/merge-context'
 import type { ActionContext } from '@/lib/agent/actions'
+import { getStatusesForDate, dhakaDateStr } from '@/lib/agent/block-status'
 
 export const runtime = 'nodejs'
 // An LLM agent loop per user can take a while across many users.
@@ -111,6 +112,33 @@ Be conservative — a notification you didn't need to send erodes trust. Only ac
         payload: { decision: text, actionsTaken, nudged },
         status: 'success',
       })
+
+      // End-of-day reflection: review today's block execution. If anything was
+      // skipped or too hard, log a day_review so the activity feed shows the
+      // agent reasoning about it (carry-forward into tomorrow happens in the
+      // scheduler via getCarryForward). Once per day, guarded by the watchdog dedup.
+      try {
+        const today = dhakaDateStr()
+        const statuses = await getStatusesForDate(user.framEditUserId, today)
+        if (statuses.length > 0) {
+          const done = statuses.filter((s) => s.status === 'done').length
+          const incomplete = statuses.filter((s) => s.status === 'skipped' || s.status === 'too_hard')
+          await db.insert(automationLog).values({
+            framEditUserId: user.framEditUserId,
+            actionType: 'agent_reflect:day_review',
+            payload: {
+              result: {
+                completed: done,
+                total: statuses.length,
+                carryForward: incomplete.map((s) => s.topic).filter(Boolean),
+              },
+            },
+            status: 'success',
+          })
+        }
+      } catch {
+        /* reflection is best-effort */
+      }
 
       return nudged ? ('nudged' as const) : ('ran' as const)
     })

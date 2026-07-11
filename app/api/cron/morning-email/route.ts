@@ -8,7 +8,9 @@ import { asStudentContext, firstNameOf } from '@/lib/utils'
 import { isAuthorizedCron } from '@/lib/cron-auth'
 import { resolveFrom } from '@/lib/email'
 import { buildTodayPlan } from '@/lib/agent/scheduler'
-import type { ExamOverride } from '@/lib/agent/merge-context'
+import { mergeExamOverrides, type ExamOverride } from '@/lib/agent/merge-context'
+import { getCarryForward, dhakaDateStr } from '@/lib/agent/block-status'
+import { daysUntilDate } from '@/lib/utils'
 
 /** Current Asia/Dhaka time as { hhmm: "HH:MM", dateStr: "YYYY-MM-DD" }. */
 function dhakaNow(): { hour: number; minute: number; dateStr: string } {
@@ -111,19 +113,35 @@ export async function runMorningEmails(): Promise<{ sent: number; skipped: numbe
         .map((c) => `${c.name} (${c.code}): ${c.progressPercent ?? 0}% done, ${c.completedTopics}/${c.totalTopics} subtopics completed`)
         .join('\n')
 
-      const upcomingEvents = (ctx.upcomingEvents ?? [])
-        .filter((e) => e.daysUntil <= 7)
+      // Merge manual exam-date overrides so the AI sees the SAME authoritative
+      // dates the study plan uses (previously overrides were ignored here, so an
+      // exam set 2 days out wrongly read as "nothing this week").
+      const mergedEvents = mergeExamOverrides(ctx.upcomingEvents ?? [], overrides, ctx.courses ?? [])
+      const withDays = mergedEvents
+        .map((e) => ({ ...e, daysUntil: daysUntilDate(e.date) }))
+        // Future events within a week only — past events were wrongly included
+        // (daysUntil <= 7 also matched negatives), making the AI say "nothing".
+        .filter((e) => e.daysUntil >= 0 && e.daysUntil <= 7)
         .sort((a, b) => a.daysUntil - b.daysUntil)
+      const upcomingEvents = withDays
         .map((e) => `- ${e.description} in ${e.daysUntil} days (${e.eventType})`)
         .join('\n')
+      // Explicit urgent flag so the model can't gloss over an exam this week.
+      const urgentExams = withDays.filter((e) => e.eventType === 'exam' || e.eventType === 'ct')
+      const urgentLine = urgentExams.length > 0
+        ? `URGENT THIS WEEK: ${urgentExams.map((e) => `${e.description} in ${e.daysUntil} day${e.daysUntil === 1 ? '' : 's'}`).join('; ')}`
+        : ''
 
-      // Concrete time-blocked plan for today (deterministic scheduler).
+      // Concrete time-blocked plan for today (deterministic scheduler), with
+      // yesterday's skipped / too-hard blocks carried forward first.
+      const carryForward = await getCarryForward(user.framEditUserId, dhakaDateStr())
       const todayPlan = buildTodayPlan({
         courses: ctx.courses ?? [],
         events: ctx.upcomingEvents ?? [],
         overrides,
         studyHoursPerDay: studyHours,
         preferredStartTime: startTime,
+        carryForward,
       })
       const todayBlocks = todayPlan.blocks
         .map((b) => `- ${b.startLabel}–${b.endLabel}: ${b.courseName} (${b.subtopics[0] ?? 'continue'})`)
@@ -146,7 +164,7 @@ Do NOT include <html>, <head>, or <body> tags. Keep it concise — under 400 wor
           },
           {
             role: 'user',
-            content: `Student: ${firstName}\nStudy time available today: ${studyHours}h starting at ${startTime}\n\nToday's scheduled study blocks:\n${todayBlocks || 'No blocks scheduled — suggest priorities'}\n\nMy courses:\n${incompleteCourses}\n\nUpcoming events:\n${upcomingEvents || 'No urgent events this week'}`
+            content: `Student: ${firstName}\nStudy time available today: ${studyHours}h starting at ${startTime}\n${urgentLine ? `\n${urgentLine}\n` : ''}\nToday's scheduled study blocks:\n${todayBlocks || 'No blocks scheduled — suggest priorities'}\n\nMy courses:\n${incompleteCourses}\n\nUpcoming events:\n${upcomingEvents || 'No urgent events this week'}`
           }
         ],
         max_tokens: 700,

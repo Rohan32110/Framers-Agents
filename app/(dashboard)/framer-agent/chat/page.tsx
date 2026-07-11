@@ -1,4 +1,5 @@
 'use client'
+export const dynamic = 'force-dynamic'
 
 import { useState, useEffect } from 'react'
 import { useSearchParams } from 'next/navigation'
@@ -17,6 +18,7 @@ interface StudySettings {
   studyHoursPerDay: number
   preferredStartTime: string
   examDateOverrides: ExamOverride[]
+  preferredModel: string | null
 }
 
 export default function ChatPage() {
@@ -42,6 +44,7 @@ export default function ChatPage() {
             studyHoursPerDay: data.studyHoursPerDay ?? 1.0,
             preferredStartTime: data.preferredStartTime ?? '09:00',
             examDateOverrides: data.examDateOverrides ?? [],
+            preferredModel: data.preferredModel ?? null,
           })
         }
       })
@@ -75,6 +78,8 @@ export default function ChatPage() {
           studyHours={studySettings?.studyHoursPerDay}
           preferredStartTime={studySettings?.preferredStartTime}
           examOverrides={studySettings?.examDateOverrides}
+          preferredModel={studySettings?.preferredModel}
+          accessToken={accessToken}
         />
       </div>
     </AppShell>

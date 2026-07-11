@@ -1,4 +1,5 @@
 'use client'
+export const dynamic = 'force-dynamic'
 
 import { useState, useEffect } from 'react'
 import { useStudentData } from '@/hooks/use-student-data'
@@ -11,6 +12,7 @@ import {
 import type { UpcomingEvent, CourseProgress } from '@/lib/framedit-api'
 import { buildSevenDayPlan } from '@/lib/agent/scheduler'
 import { mergeExamOverrides, type ExamOverride } from '@/lib/agent/merge-context'
+import { daysUntilDate } from '@/lib/utils'
 import { useGoogleAuth } from '@/lib/google-auth'
 import Image from 'next/image'
 
@@ -39,17 +41,24 @@ function buildCalendarEntries(events: UpcomingEvent[], courses: CourseProgress[]
   const overrides = settings?.examDateOverrides ?? []
   const merged = mergeExamOverrides(events, overrides, courses)
   merged.forEach((e) => {
-    if (e.eventType === 'holiday') return
+    // Skip holidays and PAST events — a passed exam shouldn't be pushed.
+    if (e.eventType === 'holiday' || daysUntilDate(e.date) < 0) return
     const meta = eventMeta(e.eventType)
     const date = new Date(e.date)
     date.setHours(e.eventType === 'exam' ? 9 : 14, 0, 0, 0)
     const endDate = new Date(date)
     endDate.setHours(endDate.getHours() + (e.eventType === 'exam' ? 2 : 1))
+    // Future exams/CTs are selected by default (real deadlines worth having).
     entries.push({ id: e.id, summary: `${meta.label}: ${e.description}`, description: 'Auto-added by Framer Agent.', startTime: date.toISOString(), endTime: endDate.toISOString(), colorId: meta.calColor, type: e.eventType, selected: true })
   })
   const plan = buildSevenDayPlan({ courses, events, overrides, studyHoursPerDay: settings?.studyHoursPerDay ?? 1.5, preferredStartTime: settings?.preferredStartTime ?? '09:00' })
+  // We show the whole week for planning, but only TODAY's study blocks are
+  // selected by default — pushing sends today's blocks (+ future exams above).
+  const todayStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date())
   plan.forEach((day) => day.blocks.forEach((b, bi) => {
-    entries.push({ id: `study-${day.date}-${b.courseCode}-${bi}`, summary: `Study: ${b.courseName}`, description: `Framer study block (${b.startLabel}–${b.endLabel}).\n${b.reason}\n\nFocus:\n${b.subtopics.map((s) => `• ${s}`).join('\n') || 'Continue from where you left off'}`, startTime: localToISO(b.startISO), endTime: localToISO(b.endISO), colorId: '9', type: 'assignment', selected: true })
+    entries.push({ id: `study-${day.date}-${b.courseCode}-${bi}`, summary: `Study: ${b.courseName}`, description: `Framer study block (${b.startLabel}–${b.endLabel}).\n${b.reason}\n\nFocus:\n${b.subtopics.map((s) => `• ${s}`).join('\n') || 'Continue from where you left off'}`, startTime: localToISO(b.startISO), endTime: localToISO(b.endISO), colorId: '9', type: 'assignment', selected: day.date === todayStr })
   }))
   return entries
 }

@@ -220,7 +220,9 @@ async function saveMemory(args: ActionArgs, ctx: ActionContext): Promise<unknown
       weak_topics: weak,
       past_confusions: pastConfusions,
       study_preferences: studyPreferences,
-      total_sessions: (existing?.total_sessions ?? 0) + 1,
+      // total_sessions is incremented once per chat session in the chat route,
+      // not here — save_memory may be called multiple times per session.
+      total_sessions: existing?.total_sessions ?? 0,
       last_active: new Date().toISOString(),
     },
     { onConflict: 'user_id' }
@@ -293,11 +295,13 @@ async function addToCalendar(args: ActionArgs, ctx: ActionContext): Promise<unkn
       .where(eq(studySettings.framEditUserId, ctx.userId))
   }
 
+  // Strip any existing timezone suffix the LLM may have included before appending ours.
+  const stripTz = (dt: string) => dt.replace(/([+-]\d{2}:\d{2}|Z)$/, '')
   const created = await createCalendarEvent(accessToken, {
     summary: args.title,
     description: args.description ?? 'Scheduled by Framer Agent.',
-    startDateTime: `${args.startDateTime}${TZ_OFFSET}`,
-    endDateTime: `${args.endDateTime}${TZ_OFFSET}`,
+    startDateTime: `${stripTz(args.startDateTime)}${TZ_OFFSET}`,
+    endDateTime: `${stripTz(args.endDateTime)}${TZ_OFFSET}`,
     colorId: '9',
   })
 

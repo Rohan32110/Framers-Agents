@@ -2,6 +2,12 @@ import { db } from '@/lib/db'
 import { studySettings } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
+import { GROQ_MODELS } from '@/lib/groq'
+
+/** Accept a model only if it's a known Groq model; otherwise store null. */
+function sanitizeModel(value: unknown): string | null {
+  return typeof value === 'string' && GROQ_MODELS.includes(value) ? value : null
+}
 
 /** Derive a stable user ID from the Supabase JWT sub claim */
 function getUserIdFromAuth(authHeader: string): string | null {
@@ -39,6 +45,7 @@ export async function GET(request: Request) {
       morningEmailAddress: null,
       examDateOverrides: [],
       calendarAutoPushEnabled: false,
+      preferredModel: null,
       googleConnected: false,
     })
   }
@@ -52,6 +59,7 @@ export async function GET(request: Request) {
     morningEmailAddress: row.morningEmailAddress,
     examDateOverrides: row.examDateOverrides,
     calendarAutoPushEnabled: row.calendarAutoPushEnabled ?? false,
+    preferredModel: row.preferredModel ?? null,
     // Boolean only — never leak the raw tokens to the browser.
     googleConnected: row.googleTokens != null,
   })
@@ -74,6 +82,7 @@ export async function POST(request: Request) {
     examDateOverrides,
     googleTokens,
     calendarAutoPushEnabled,
+    preferredModel,
   } = body
 
   const existing = await db
@@ -96,6 +105,7 @@ export async function POST(request: Request) {
         examDateOverrides: examDateOverrides ?? [],
         googleTokens: googleTokens ?? undefined,
         calendarAutoPushEnabled: calendarAutoPushEnabled ?? false,
+        preferredModel: sanitizeModel(preferredModel),
         updatedAt: now,
       })
       .where(eq(studySettings.framEditUserId, userId))
@@ -111,6 +121,7 @@ export async function POST(request: Request) {
       examDateOverrides: examDateOverrides ?? [],
       googleTokens: googleTokens ?? null,
       calendarAutoPushEnabled: calendarAutoPushEnabled ?? false,
+      preferredModel: sanitizeModel(preferredModel),
     })
   }
 

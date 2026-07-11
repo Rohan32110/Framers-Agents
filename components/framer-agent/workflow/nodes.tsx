@@ -18,7 +18,7 @@ function NodeShell({
 }) {
   return (
     <div
-      className={`rounded-xl px-3.5 py-3 min-w-[170px] transition-all ${className}`}
+      className={`rounded-xl px-3.5 py-3 min-w-42.5 transition-all ${className}`}
       style={{
         background: 'var(--bg-card)',
         border: `1px solid ${active ? accent : 'var(--border-mid)'}`,
@@ -90,20 +90,29 @@ export function AgentNode({ data }: NodeProps) {
 
 // ── Groq model node ─────────────────────────────────────────────────────────
 export function ModelNode({ data }: NodeProps) {
-  const d = data as { model: string; primary?: boolean }
+  const d = data as { model: string; primary?: boolean; selectable?: boolean }
   return (
-    <NodeShell accent="#22D3EE" active={!!d.primary} className="!min-w-[150px] !py-2">
+    <NodeShell
+      accent="#22D3EE"
+      active={!!d.primary}
+      className={`min-w-37.5! py-2! group ${d.selectable ? 'cursor-pointer' : ''}`}
+    >
       <div className="flex items-center gap-2">
         <Cpu size={13} style={{ color: d.primary ? '#22D3EE' : 'var(--text-muted)' }} className="shrink-0" />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-[11px] font-medium font-mono leading-tight truncate" style={{ color: 'var(--text-primary)' }}>
             {d.model}
           </p>
-          {d.primary && (
+          {d.primary ? (
             <p className="text-[9px] font-semibold uppercase tracking-wide leading-tight" style={{ color: '#22D3EE' }}>
               Primary
             </p>
-          )}
+          ) : d.selectable ? (
+            <p className="text-[9px] font-medium uppercase tracking-wide leading-tight opacity-0 group-hover:opacity-100 transition-opacity"
+              style={{ color: 'var(--text-muted)' }}>
+              Set primary
+            </p>
+          ) : null}
         </div>
       </div>
       <Handle type="target" position={Position.Left} style={{ ...handleStyle, background: '#22D3EE' }} />

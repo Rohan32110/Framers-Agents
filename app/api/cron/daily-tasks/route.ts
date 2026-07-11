@@ -25,10 +25,13 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
-  const [emailResult, pushResult] = await Promise.allSettled([
-    runMorningEmails(),
-    runCalendarPush(),
-  ])
+  // Sequential — both jobs read/write the same studySettings rows (googleTokens).
+  // Running in parallel risks a TOCTOU race where two concurrent token refreshes
+  // overwrite each other, leaving one job with an invalidated access_token.
+  const [emailResult, pushResult] = [
+    await Promise.allSettled([runMorningEmails()]).then((r) => r[0]),
+    await Promise.allSettled([runCalendarPush()]).then((r) => r[0]),
+  ]
 
   const email = emailResult.status === 'fulfilled'
     ? emailResult.value

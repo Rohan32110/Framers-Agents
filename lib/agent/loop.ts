@@ -272,7 +272,8 @@ export async function runAgentLoop(opts: RunAgentLoopOptions): Promise<RunAgentL
           const args = JSON.parse(toolCall.function.arguments || '{}')
           if (actionCtx && isActionTool(toolCall.function.name)) {
             result = await executeAction(toolCall.function.name, args as ActionArgs, actionCtx)
-            actionsTaken.push(toolCall.function.name)
+            const failed = result && typeof result === 'object' && 'error' in result
+            if (!failed) actionsTaken.push(toolCall.function.name)
           } else {
             result = executeReadTool(toolCall.function.name, args as ReadToolArgs, ctx, examOverrides)
           }
@@ -347,7 +348,7 @@ export function extractStudyPlan(text: string): { json: string; start: number; e
   const marker = text.indexOf('"study_plan"')
   if (marker === -1) return null
   // Walk back to the opening brace, then balance braces forward.
-  let start = text.lastIndexOf('{', marker)
+  const start = text.lastIndexOf('{', marker)
   if (start === -1) return null
   let depth = 0
   for (let i = start; i < text.length; i++) {

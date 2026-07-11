@@ -1,6 +1,6 @@
 import { db } from '@/lib/db'
 import { studySettings, studentCache, automationLog } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
+import { eq, and, gte } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
 import { asStudentContext, firstNameOf } from '@/lib/utils'
 import { isAuthorizedCron } from '@/lib/cron-auth'
@@ -27,7 +27,17 @@ export async function GET(request: Request) {
   }
 
   const users = await db.select().from(studySettings)
-  const connectedUsers = users.filter((u) => u.googleTokens != null)
+  // Only sync users who have BOTH Google connected AND auto-push enabled.
+  const connectedUsers = users.filter(
+    (u) => u.googleTokens != null && (u.calendarAutoPushEnabled ?? false) === true
+  )
+
+  // Idempotency: skip users already synced today (calendar-sync runs a 7-day plan,
+  // re-running it would create duplicate events for each day).
+  const dhakaNow = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date())
+  const startOfDhakaDay = new Date(`${dhakaNow}T00:00:00+06:00`)
 
   if (connectedUsers.length === 0) {
     return NextResponse.json({ message: 'No users with Google connected', synced: 0 })
@@ -35,6 +45,21 @@ export async function GET(request: Request) {
 
   const results = await Promise.allSettled(
     connectedUsers.map(async (user) => {
+      // Idempotency: skip if we already synced today.
+      const alreadySynced = await db
+        .select({ id: automationLog.id })
+        .from(automationLog)
+        .where(
+          and(
+            eq(automationLog.framEditUserId, user.framEditUserId),
+            eq(automationLog.actionType, 'calendar_sync'),
+            eq(automationLog.status, 'success'),
+            gte(automationLog.executedAt, startOfDhakaDay)
+          )
+        )
+        .limit(1)
+      if (alreadySynced.length > 0) return 0
+
       const tokens = user.googleTokens as GoogleTokens
       if (!tokens?.access_token && !tokens?.refresh_token) throw new Error('No Google tokens')
 

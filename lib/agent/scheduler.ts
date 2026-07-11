@@ -21,6 +21,13 @@ export interface DayPlan {
   blocks: StudyBlock[]
 }
 
+export interface CarryForward {
+  courseCode: string
+  courseName: string
+  topic: string
+  extraMins?: number
+}
+
 export interface ScheduleInput {
   courses: CourseProgress[]
   events: UpcomingEvent[]
@@ -32,6 +39,8 @@ export interface ScheduleInput {
   maxCoursesPerDay?: number
   /** Number of days to plan (default 7). */
   days?: number
+  /** Yesterday's skipped/too-hard blocks to schedule FIRST on day 0. */
+  carryForward?: CarryForward[]
 }
 
 const MINUTES_PER_DAY = 24 * 60
@@ -84,6 +93,7 @@ export function buildSevenDayPlan(input: ScheduleInput): DayPlan[] {
     now = new Date(),
     maxCoursesPerDay = 3,
     days = 7,
+    carryForward = [],
   } = input
 
   const mergedEvents = mergeExamOverrides(events ?? [], overrides, courses)
@@ -100,7 +110,9 @@ export function buildSevenDayPlan(input: ScheduleInput): DayPlan[] {
           (e.description.toLowerCase().includes(c.code.toLowerCase()) ||
             e.description.toLowerCase().includes(c.name.toLowerCase().split(' ')[0]))
       )
-      const daysUntilExam = event ? daysUntilDate(event.date) : 999
+      // Treat a PAST exam as "no exam" (999) so it doesn't force the course to
+      // rank first with a negative "Exam in -1 days" reason.
+      const daysUntilExam = event && daysUntilDate(event.date) >= 0 ? daysUntilDate(event.date) : 999
       return { course: c, daysUntilExam }
     })
     .sort((a, b) => a.daysUntilExam - b.daysUntilExam || (a.course.progressPercent ?? 0) - (b.course.progressPercent ?? 0))
@@ -124,6 +136,31 @@ export function buildSevenDayPlan(input: ScheduleInput): DayPlan[] {
     let cursor = startMinDefault
     if (dayOffset === 0 && nowMins > startMinDefault) {
       cursor = Math.ceil((nowMins + 5) / 15) * 15
+    }
+
+    // Day 0 only: schedule carried-forward (yesterday's skipped/too-hard) blocks
+    // FIRST, before fresh topics. Too-hard items get extra time.
+    if (dayOffset === 0 && carryForward.length > 0) {
+      for (const cf of carryForward) {
+        const len = perCourse + (cf.extraMins ?? 0)
+        if (cursor + len > MINUTES_PER_DAY) break
+        const start = cursor
+        const end = cursor + len
+        blocks.push({
+          startISO: isoFor(dateStr, start),
+          endISO: isoFor(dateStr, end),
+          startLabel: minutesToLabel(start),
+          endLabel: minutesToLabel(end),
+          courseCode: cf.courseCode,
+          courseName: cf.courseName,
+          progressPercent: 0,
+          subtopics: cf.topic ? [cf.topic] : [],
+          reason: cf.extraMins
+            ? 'Carried over from yesterday — extra time since it was tough'
+            : 'Carried over from yesterday (skipped)',
+        })
+        cursor = end + 15
+      }
     }
 
     for (const { course, daysUntilExam } of topCourses) {

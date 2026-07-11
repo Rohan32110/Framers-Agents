@@ -1,4 +1,5 @@
 'use client'
+export const dynamic = 'force-dynamic'
 
 import { useState, useEffect } from 'react'
 import { AlertCircle, AlertTriangle, Zap, CheckCircle2, BookOpen, Calendar, ArrowRight, Clock, Bell } from 'lucide-react'

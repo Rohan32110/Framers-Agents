@@ -98,7 +98,8 @@ function DeadlineCard({ event, course }: { event: UpcomingEvent; course: CourseP
 
 export function DeadlineRadar({ events, courses }: { events: UpcomingEvent[]; courses: CourseProgress[] }) {
   const sorted = [...events]
-    .filter((e) => e.eventType !== 'holiday')
+    // Drop holidays and PAST events (no "-1d" rows).
+    .filter((e) => e.eventType !== 'holiday' && e.daysUntil >= 0)
     .sort((a, b) => a.daysUntil - b.daysUntil)
     .slice(0, 10)
 

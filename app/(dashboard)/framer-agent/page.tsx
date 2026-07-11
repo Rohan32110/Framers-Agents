@@ -1,4 +1,5 @@
 'use client'
+export const dynamic = 'force-dynamic'
 
 import { useEffect, useState } from 'react'
 import { Sparkles, RefreshCw, AlertCircle, TrendingUp, BookOpen, Clock } from 'lucide-react'
@@ -11,7 +12,7 @@ import type { CourseProgress, UpcomingEvent } from '@/lib/framedit-api'
 import type { StudyBlock } from '@/components/framer-agent/study-plan-block'
 import { firstNameOf } from '@/lib/utils'
 import { buildTodayPlan } from '@/lib/agent/scheduler'
-import type { ExamOverride } from '@/lib/agent/merge-context'
+import { mergeExamOverrides, type ExamOverride } from '@/lib/agent/merge-context'
 
 function useGreeting(): string {
   const [text, setText] = useState('Hello')
@@ -383,7 +384,17 @@ export default function FramerAgentHomePage() {
         </div>
       )}
 
-      {ctx && !loading && (
+      {ctx && !loading && (() => {
+        // Merge the student's manual exam-date overrides into the live event
+        // list ONCE, so every surface below (snapshot cards, radar, timeline,
+        // study plan) sees the same authoritative dates — not just the plan.
+        const mergedEvents = mergeExamOverrides(
+          ctx.upcomingEvents ?? [],
+          settings?.examDateOverrides ?? [],
+          ctx.courses ?? []
+        )
+        const mctx = { ...ctx, upcomingEvents: mergedEvents }
+        return (
         <div className="p-5 md:p-8 flex flex-col gap-6 pb-28 md:pb-10">
 
           {/* Hero */}
@@ -416,7 +427,8 @@ export default function FramerAgentHomePage() {
             <SectionLabel>Today&apos;s Snapshot</SectionLabel>
             <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
               {(() => {
-                const events = ctx.upcomingEvents ?? []
+                // Only future events — a past exam/assignment must never show as "in -1 days".
+                const events = mergedEvents.filter((e) => e.daysUntil >= 0)
                 const nextExam = [...events].filter((e) => e.eventType === 'exam' || e.eventType === 'ct').sort((a, b) => a.daysUntil - b.daysUntil)[0]
                 const weakest = [...(ctx.courses ?? [])].filter((c) => c.totalTopics > 0).sort((a, b) => (a.progressPercent ?? 0) - (b.progressPercent ?? 0))[0]
                 const nextAssignment = [...events].filter((e) => e.eventType === 'assignment').sort((a, b) => a.daysUntil - b.daysUntil)[0]
@@ -474,12 +486,12 @@ export default function FramerAgentHomePage() {
           </section>
 
           {/* Deadline Radar */}
-          {ctx.upcomingEvents && ctx.upcomingEvents.length > 0 && (
-            <DeadlineRadar events={ctx.upcomingEvents} courses={ctx.courses ?? []} />
+          {mergedEvents.length > 0 && (
+            <DeadlineRadar events={mergedEvents} courses={ctx.courses ?? []} />
           )}
 
           {/* Smart Study Plan */}
-          <SmartStudyPlan ctx={ctx} settings={settings} />
+          <SmartStudyPlan ctx={mctx} settings={settings} />
 
           {/* Course list */}
           {ctx.courses && ctx.courses.length > 0 && (
@@ -487,14 +499,15 @@ export default function FramerAgentHomePage() {
           )}
 
           {/* Timeline */}
-          {ctx.upcomingEvents && ctx.upcomingEvents.length > 0 && (
+          {mergedEvents.length > 0 && (
             <section>
               <div className="flex items-center gap-2 mb-3">
                 <Clock size={14} style={{ color: '#4F8EF7' }} />
                 <SectionLabel>What&apos;s coming up</SectionLabel>
               </div>
               <div className="rounded-lg px-4" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-                {[...ctx.upcomingEvents]
+                {[...mergedEvents]
+                  .filter((e) => e.daysUntil >= 0)
                   .sort((a, b) => a.daysUntil - b.daysUntil)
                   .slice(0, 8)
                   .map((event) => (
@@ -505,7 +518,8 @@ export default function FramerAgentHomePage() {
           )}
 
         </div>
-      )}
+        )
+      })()}
     </AppShell>
   )
 }

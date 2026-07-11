@@ -213,19 +213,19 @@
    Excludes: the hero banner (white-on-dark gradient) and buttons/links
    with their own background (they set their own readable text color).
 ══════════════════════════════════════════════════════════════ */
-h1:not(.page-hero *), h2:not(.page-hero *), h3:not(.page-hero *),
-h4:not(.page-hero *), h5:not(.page-hero *), h6:not(.page-hero *),
-p:not(.page-hero *, button *), span:not(.page-hero *, button *, [class*="bg-primary"] *),
-a:not(.page-hero *, button *), li:not(.page-hero *),
-label:not(.page-hero *), strong:not(.page-hero *), em:not(.page-hero *),
-small:not(.page-hero *), b:not(.page-hero *),
-th:not(.page-hero *), td:not(.page-hero *), dt:not(.page-hero *), dd:not(.page-hero *) {
+h1:not(.page-hero *, .landing-page *), h2:not(.page-hero *, .landing-page *), h3:not(.page-hero *, .landing-page *),
+h4:not(.page-hero *, .landing-page *), h5:not(.page-hero *, .landing-page *), h6:not(.page-hero *, .landing-page *),
+p:not(.page-hero *, button *, .landing-page *), span:not(.page-hero *, button *, [class*="bg-primary"] *, .landing-page *),
+a:not(.page-hero *, button *, .landing-page *), li:not(.page-hero *, .landing-page *),
+label:not(.page-hero *, .landing-page *), strong:not(.page-hero *, .landing-page *), em:not(.page-hero *, .landing-page *),
+small:not(.page-hero *, .landing-page *), b:not(.page-hero *, .landing-page *),
+th:not(.page-hero *, .landing-page *), td:not(.page-hero *, .landing-page *), dt:not(.page-hero *, .landing-page *), dd:not(.page-hero *, .landing-page *) {
   color: var(--text-neutral) !important;
 }
 
 /* Secondary / muted text keeps a softer neutral tone */
-[class*="text-muted"]:not(.page-hero *, button *),
-.text-secondary:not(.page-hero *, button *) {
+[class*="text-muted"]:not(.page-hero *, button *, .landing-page *),
+.text-secondary:not(.page-hero *, button *, .landing-page *) {
   color: var(--text-neutral-soft) !important;
 }
 

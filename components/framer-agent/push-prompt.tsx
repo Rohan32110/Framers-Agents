@@ -4,9 +4,11 @@ import { useState } from 'react'
 
 interface PushPromptProps {
   onSubscribed: () => void
+  /** Framedit Supabase access token — required so the subscription saves. */
+  accessToken?: string | null
 }
 
-export function PushPrompt({ onSubscribed }: PushPromptProps) {
+export function PushPrompt({ onSubscribed, accessToken }: PushPromptProps) {
   const [dismissed, setDismissed] = useState(false)
   const [loading, setLoading] = useState(false)
 
@@ -34,13 +36,21 @@ export function PushPrompt({ onSubscribed }: PushPromptProps) {
         ),
       })
 
-      await fetch('/api/agent/push-subscribe', {
+      const resp = await fetch('/api/agent/push-subscribe', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
         body: JSON.stringify({ subscription: subscription.toJSON() }),
       })
 
-      onSubscribed()
+      if (!resp.ok) {
+        console.error('[PushPrompt] Subscribe failed:', resp.status, await resp.text())
+        // Still dismiss — user granted browser permission. Server can retry on next load.
+      } else {
+        onSubscribed()
+      }
       setDismissed(true)
     } catch (err) {
       console.error('[PushPrompt] Subscribe error:', err)

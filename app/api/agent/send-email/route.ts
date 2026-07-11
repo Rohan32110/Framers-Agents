@@ -43,12 +43,9 @@ export async function POST(req: Request) {
 
   const user = rows[0]
   const body = await req.json().catch(() => ({}))
-  const emailTo = body.to || user.morningEmailAddress
-  if (!emailTo) {
-    return NextResponse.json({ error: 'No email address configured. Add one in Settings.' }, { status: 400 })
-  }
 
-  // Load student context from cache
+  // Load student context from cache (also used to fall back to the student's
+  // own email when no dedicated morning-email address is configured).
   const cacheRows = await db
     .select()
     .from(studentCache)
@@ -57,6 +54,25 @@ export async function POST(req: Request) {
 
   const ctx = cacheRows.length > 0 ? asStudentContext(cacheRows[0].contextJson) : null
   const firstName = ctx ? firstNameOf(ctx.student) : 'Student'
+
+  // Prefer an explicit target, then the configured morning address, then the
+  // student's account email. Only fail if none of those exist.
+  const emailTo = body.to || user.morningEmailAddress || ctx?.student?.email
+  if (!emailTo) {
+    return NextResponse.json(
+      { error: 'No email address available. Add one in Settings, or make sure your account has an email.' },
+      { status: 400 }
+    )
+  }
+
+  // SMTP must be configured for any email to send. Surface this clearly rather
+  // than failing deep inside nodemailer with a cryptic transport error.
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    return NextResponse.json(
+      { error: 'Email is not configured on the server (SMTP_USER / SMTP_PASS missing).' },
+      { status: 503 }
+    )
+  }
 
   const studyHours = parseFloat(user.studyHoursPerDay as string) || 1.0
   const startTime = user.preferredStartTime ?? '09:00'
