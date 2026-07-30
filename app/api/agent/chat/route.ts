@@ -87,16 +87,32 @@ function eventsOf(ctx: StudentContext, overrides?: ExamOverride[]): UpcomingEven
   return mergeExamOverrides(base, overrides, ctx.courses)
 }
 
+/**
+ * Replace a stored card JSON blob with a short placeholder before re-sending it
+ * as conversation history. A study_plan/quiz/checklist card can run to hundreds
+ * of tokens, and resending it verbatim on every later turn is what pushed
+ * requests over the Groq org TPM limit. The model only needs to know a card was
+ * shown, not its full contents.
+ */
+function summarizeCard(content: string): string {
+  const text = String(content ?? '')
+  if (!text.includes('"type"')) return text
+  return text
+    .replace(/\{\s*"type"\s*:\s*"study_plan"[\s\S]*?\}\s*\]\s*\}/g, '[study plan shown]')
+    .replace(/\{\s*"type"\s*:\s*"quiz"[\s\S]*?\}\s*\]\s*\}/g, '[quiz shown]')
+    .replace(/\{\s*"type"\s*:\s*"checklist"[\s\S]*?\}\s*\]\s*\}/g, '[checklist shown]')
+}
+
 const tools: Groq.Chat.Completions.ChatCompletionTool[] = [
   {
     type: 'function',
     function: {
       name: 'get_upcoming_exams',
-      description: 'List upcoming exams and CTs from student context',
+      description: 'List upcoming exams and CTs',
       parameters: {
         type: 'object',
         properties: {
-          days: { type: 'number', description: 'Days ahead to look, default 14' },
+          days: { type: 'number', description: 'Days ahead, default 14' },
         },
         required: [],
       },
@@ -106,7 +122,7 @@ const tools: Groq.Chat.Completions.ChatCompletionTool[] = [
     type: 'function',
     function: {
       name: 'get_weak_topics',
-      description: 'Get courses and topics the student has not completed yet, sorted by urgency',
+      description: 'Incomplete courses/topics, sorted by urgency',
       parameters: { type: 'object', properties: {}, required: [] },
     },
   },
@@ -114,7 +130,7 @@ const tools: Groq.Chat.Completions.ChatCompletionTool[] = [
     type: 'function',
     function: {
       name: 'generate_practice_questions',
-      description: "Generate practice questions for a specific course from the student's syllabus",
+      description: 'Practice questions for a course from their syllabus',
       parameters: {
         type: 'object',
         properties: {
@@ -130,15 +146,11 @@ const tools: Groq.Chat.Completions.ChatCompletionTool[] = [
     type: 'function',
     function: {
       name: 'build_study_plan',
-      description: "Build the student's real study plan with exact time blocks, using their configured study hours and preferred start time. Returns blocks that are already scheduled correctly — present them verbatim, never invent times.",
+      description: 'Build the real study plan. Returns correctly scheduled blocks — present verbatim, never invent times.',
       parameters: {
         type: 'object',
         properties: {
-          timeframe: {
-            type: 'string',
-            enum: ['today', 'tomorrow', 'week'],
-            description: 'Use "today", "tomorrow", or "week" for any multi-day range.',
-          },
+          timeframe: { type: 'string', enum: ['today', 'tomorrow', 'week'] },
         },
         required: ['timeframe'],
       },
@@ -619,11 +631,31 @@ export async function POST(request: Request) {
       // Admin client not configured — degrade to read-only tools.
     }
 
-    const availableTools = actionCtx ? [...tools, ...actionTools] : tools
+    // The 7 write-tool schemas cost ~4.4k tokens on EVERY request, which alone
+    // can exceed the Groq org TPM limit and fail the whole turn. Send them only
+    // when the turn plausibly needs one. Deliberately over-inclusive: a false
+    // positive costs tokens, a false negative would break email/calendar, so
+    // anything ambiguous keeps the tools.
+    const needsActionTools = (() => {
+      if (!actionCtx) return false
+      const recent = [
+        String(message),
+        // A bare "yes"/"do it" confirming a calendar or email offer carries no
+        // keyword of its own — look back so the follow-through still has tools.
+        ...conversationHistory.slice(-2).map((m: { content: string }) => String(m.content ?? '')),
+      ]
+        .join(' ')
+        .toLowerCase()
+      return /calendar|schedule|remind|email|mail|send|notify|push|add|complete|done|finish|mark|exam date|set exam|reschedul|yes|sure|do it|go ahead|please do|save|remember/.test(
+        recent
+      )
+    })()
+
+    const availableTools = needsActionTools ? [...tools, ...actionTools] : tools
 
     // Tell the model exactly which write-tools it really has this request, so it
     // can never claim an action it had no way to perform.
-    const availableActionNames = actionCtx ? actionTools.map((t) => t.function.name) : []
+    const availableActionNames = needsActionTools ? actionTools.map((t) => t.function.name) : []
 
     const systemPrompt = buildSystemPrompt(
       ctx,
@@ -636,9 +668,9 @@ export async function POST(request: Request) {
 
     const messages: Groq.Chat.Completions.ChatCompletionMessageParam[] = [
       { role: 'system', content: systemPrompt },
-      ...conversationHistory.slice(-12).map((m: { role: string; content: string }) => ({
+      ...conversationHistory.slice(-6).map((m: { role: string; content: string }) => ({
         role: m.role,
-        content: m.content,
+        content: summarizeCard(m.content),
       })),
       { role: 'user', content: message },
     ]
@@ -658,7 +690,7 @@ export async function POST(request: Request) {
         messages,
         tools: availableTools,
         tool_choice: 'auto',
-        max_tokens: 2000,
+        max_tokens: 1200,
         temperature: 0.65,
         // Only honor a client-supplied model if it's a known one — never pass an
         // arbitrary request-body string through to the Groq API.
@@ -748,10 +780,17 @@ export async function POST(request: Request) {
     const isTimeout =
       error instanceof Error &&
       (error.name === 'AbortError' || /timed? ?out/i.test(error.message))
+    // A 413 / rate_limit_exceeded means the request itself was too large for the
+    // Groq org's tokens-per-minute budget. Say so plainly — this exact failure
+    // spent hours masquerading as "the AI service may be busy".
+    const isRateLimit =
+      /rate_limit_exceeded|Request too large|tokens per minute|\b413\b|\b429\b/i.test(msg)
     return NextResponse.json({
-      response: isTimeout
-        ? "That took too long to generate. Try asking for a shorter plan, or ask again."
-        : "Sorry — I hit a snag. The AI service may be busy. Please try again in a moment.",
+      response: isRateLimit
+        ? "I've hit my AI provider's rate limit for the moment. Please wait about a minute and try again."
+        : isTimeout
+          ? "That took too long to generate. Try asking for a shorter plan, or ask again."
+          : "Sorry — I hit a snag. The AI service may be busy. Please try again in a moment.",
     })
   }
 }

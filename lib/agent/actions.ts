@@ -33,23 +33,17 @@ export const actionTools = [
     function: {
       name: 'save_memory',
       description:
-        "Persist something learned about the student so future sessions are personalized. Call this whenever the student reveals a weak topic, a confusion, or a study preference. Don't ask permission — just record it.",
+        'Persist a weak topic, confusion or study preference. Do not ask permission.',
       parameters: {
         type: 'object',
         properties: {
           weakTopics: {
             type: 'array',
             items: { type: 'string' },
-            description: 'Topic names the student struggles with',
+            description: 'Topics they struggle with',
           },
-          confusion: {
-            type: 'string',
-            description: 'A specific thing the student found confusing, in their words',
-          },
-          preference: {
-            type: 'object',
-            description: 'A study preference to remember, e.g. {"prefersMorning": true}',
-          },
+          confusion: { type: 'string', description: 'What confused them' },
+          preference: { type: 'object', description: 'e.g. {"prefersMorning":true}' },
         },
         required: [],
       },
@@ -59,17 +53,13 @@ export const actionTools = [
     type: 'function' as const,
     function: {
       name: 'mark_topic_complete',
-      description:
-        "Mark a syllabus subtopic as completed (or incomplete) when the student says they have finished studying it. Match by topic title within a course.",
+      description: 'Mark a syllabus subtopic complete/incomplete.',
       parameters: {
         type: 'object',
         properties: {
-          courseName: { type: 'string', description: 'The course the topic belongs to' },
-          topicTitle: { type: 'string', description: 'The subtopic title to mark' },
-          completed: {
-            type: 'boolean',
-            description: 'true to mark complete, false to un-mark. Default true.',
-          },
+          courseName: { type: 'string', description: 'Course name' },
+          topicTitle: { type: 'string', description: 'Subtopic title' },
+          completed: { type: 'boolean', description: 'Default true' },
         },
         required: ['courseName', 'topicTitle'],
       },
@@ -79,21 +69,14 @@ export const actionTools = [
     type: 'function' as const,
     function: {
       name: 'add_to_calendar',
-      description:
-        "Create a study block or reminder in the student's Google Calendar. Use ISO 8601 local datetimes (Asia/Dhaka). Only call when the student asks to schedule something or agrees to a plan.",
+      description: 'Create ONE Google Calendar event. Times are Asia/Dhaka local.',
       parameters: {
         type: 'object',
         properties: {
-          title: { type: 'string', description: 'Event title, e.g. "Study: Computer Networks"' },
-          description: { type: 'string', description: 'Optional details / focus topics' },
-          startDateTime: {
-            type: 'string',
-            description: 'ISO 8601 local start, e.g. "2026-06-26T09:00:00"',
-          },
-          endDateTime: {
-            type: 'string',
-            description: 'ISO 8601 local end, e.g. "2026-06-26T10:30:00"',
-          },
+          title: { type: 'string', description: 'e.g. "Study: Computer Networks"' },
+          description: { type: 'string', description: 'Optional focus topics' },
+          startDateTime: { type: 'string', description: 'ISO local, "2026-06-26T09:00:00"' },
+          endDateTime: { type: 'string', description: 'ISO local, "2026-06-26T10:30:00"' },
         },
         required: ['title', 'startDateTime', 'endDateTime'],
       },
@@ -103,13 +86,12 @@ export const actionTools = [
     type: 'function' as const,
     function: {
       name: 'set_exam_date',
-      description:
-        "Record or correct an exam/CT date for a course when the student tells you it changed. This becomes the authoritative date for plans and reminders.",
+      description: 'Record/correct an exam or CT date. Becomes authoritative.',
       parameters: {
         type: 'object',
         properties: {
-          courseCode: { type: 'string', description: 'The course code, e.g. "CSE-3521"' },
-          date: { type: 'string', description: 'The exam date as YYYY-MM-DD' },
+          courseCode: { type: 'string', description: 'e.g. "CSE-3521"' },
+          date: { type: 'string', description: 'YYYY-MM-DD' },
         },
         required: ['courseCode', 'date'],
       },
@@ -119,13 +101,12 @@ export const actionTools = [
     type: 'function' as const,
     function: {
       name: 'send_reminder',
-      description:
-        "Send the student a push notification now (e.g. a nudge). Use sparingly — only for genuinely useful, time-sensitive reminders.",
+      description: 'Send a push notification now. Use sparingly.',
       parameters: {
         type: 'object',
         properties: {
-          title: { type: 'string', description: 'Notification title' },
-          body: { type: 'string', description: 'Notification body text' },
+          title: { type: 'string', description: 'Title' },
+          body: { type: 'string', description: 'Body text' },
         },
         required: ['title', 'body'],
       },
@@ -136,26 +117,20 @@ export const actionTools = [
     function: {
       name: 'add_plan_to_calendar',
       description:
-        "Add a whole study plan to the student's Google Calendar in one call. ONLY call this after the student has SEEN the plan and explicitly confirmed. Use the exact blocks you showed them.",
+        'Add a whole study plan to Google Calendar. ONLY after the student saw the plan and confirmed. Use the exact blocks shown.',
       parameters: {
         type: 'object',
         properties: {
           blocks: {
             type: 'array',
-            description: 'The study blocks to create, in order.',
+            description: 'Blocks to create, in order',
             items: {
               type: 'object',
               properties: {
                 title: { type: 'string', description: 'e.g. "Study: Computer Networks"' },
                 description: { type: 'string', description: 'Optional focus topics' },
-                startDateTime: {
-                  type: 'string',
-                  description: 'ISO 8601 local start, e.g. "2026-06-26T09:00:00"',
-                },
-                endDateTime: {
-                  type: 'string',
-                  description: 'ISO 8601 local end, e.g. "2026-06-26T10:30:00"',
-                },
+                startDateTime: { type: 'string', description: 'ISO local, "2026-06-26T09:00:00"' },
+                endDateTime: { type: 'string', description: 'ISO local, "2026-06-26T10:30:00"' },
               },
               required: ['title', 'startDateTime', 'endDateTime'],
             },
@@ -170,19 +145,12 @@ export const actionTools = [
     function: {
       name: 'send_email',
       description:
-        "Email the student their study briefing for today or tomorrow — the plan blocks, priorities and upcoming deadlines. Call this whenever they ask you to email their schedule, routine or study blocks.",
+        'Email the study briefing. Call when they ask to email their schedule, routine or plan.',
       parameters: {
         type: 'object',
         properties: {
-          to: {
-            type: 'string',
-            description:
-              'Optional recipient. Omit to use the address configured in their settings.',
-          },
-          dayOffset: {
-            type: 'number',
-            description: '0 for today (default), 1 for tomorrow.',
-          },
+          to: { type: 'string', description: 'Omit to use their configured address' },
+          dayOffset: { type: 'number', description: '0 today (default), 1 tomorrow' },
         },
         required: [],
       },

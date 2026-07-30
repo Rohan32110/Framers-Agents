@@ -7,10 +7,6 @@ import Groq from 'groq-sdk'
 // caused the fallback chain to exhaust dead models and fail every request.
 export const GROQ_MODELS = [
   'llama-3.3-70b-versatile',                      // primary — strong, reliable, tool-calling confirmed
-  'meta-llama/llama-4-scout-17b-16e-instruct',    // fast + capable, tool-calling confirmed
-  'meta-llama/llama-4-maverick-17b-128e-instruct',// larger Llama 4 fallback
-  'qwen/qwen3-32b',                               // alternative architecture
-  'llama-3.1-70b-versatile',                      // proven reliable fallback
   'llama-3.1-8b-instant',                         // fastest, last resort
 ]
 
