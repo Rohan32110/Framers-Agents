@@ -145,11 +145,10 @@ export const actionTools = [
     function: {
       name: 'send_email',
       description:
-        'Email the study briefing. Call when they ask to email their schedule, routine or plan.',
+        'Email the study briefing to their configured address. Call when they ask to email their schedule, routine or plan.',
       parameters: {
         type: 'object',
         properties: {
-          to: { type: 'string', description: 'Omit to use their configured address' },
           dayOffset: { type: 'number', description: '0 today (default), 1 tomorrow' },
         },
         required: [],
@@ -397,9 +396,12 @@ async function addPlanToCalendar(args: ActionArgs, ctx: ActionContext): Promise<
 }
 
 async function sendEmailBriefing(args: ActionArgs, ctx: ActionContext): Promise<unknown> {
+  // Never let the MODEL choose the recipient. It can see the student's account
+  // email in its context and will pass that as `to`, silently overriding the
+  // briefing address configured in Settings. The configured address is the
+  // user's explicit choice, so it always wins.
   const result = await sendBriefingEmail({
     userId: ctx.userId,
-    to: args.to,
     dayOffset: args.dayOffset,
     actionType: 'agent_email_briefing',
   })

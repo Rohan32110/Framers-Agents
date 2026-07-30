@@ -7,7 +7,6 @@ import { asStudentContext, firstNameOf } from '@/lib/utils'
 import { buildTodayPlan, buildSevenDayPlan } from '@/lib/agent/scheduler'
 import type { ExamOverride } from '@/lib/agent/merge-context'
 import { resolveFrom } from '@/lib/email'
-import { greetingForHour } from '@/lib/utils'
 
 export interface SendBriefingInput {
   /** Framedit user id — the key for settings and cached context. */
@@ -58,8 +57,12 @@ export async function sendBriefingEmail(
   const ctx = cacheRows.length > 0 ? asStudentContext(cacheRows[0].contextJson) : null
   const firstName = ctx ? firstNameOf(ctx.student) : 'Student'
 
-  // Explicit target → configured morning address → the student's account email.
-  const emailTo = input.to || user.morningEmailAddress || ctx?.student?.email
+  // Explicit target → configured briefing address → the student's account email.
+  // The configured address is the user's deliberate choice, so it outranks the
+  // account email. Trimmed because a cleared Settings field saves as "" (or
+  // whitespace), which would otherwise fall through to the account address.
+  const configured = user.morningEmailAddress?.trim()
+  const emailTo = input.to?.trim() || configured || ctx?.student?.email
   if (!emailTo) {
     return {
       ok: false,
@@ -115,16 +118,6 @@ export async function sendBriefingEmail(
 
   const dayWord = dayOffset === 1 ? "tomorrow's" : "today's"
 
-  const dhakaHour = parseInt(
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Dhaka',
-      hour: '2-digit',
-      hour12: false,
-    }).format(new Date()),
-    10,
-  )
-  const greeting = greetingForHour(dhakaHour)
-
   let htmlContent = '<p>Study hard and make progress on your courses!</p>'
   try {
     const completion = await groqWithFallback({
@@ -132,8 +125,8 @@ export async function sendBriefingEmail(
         {
           role: 'system',
           content: `You are Framer, a personal academic study agent. Generate a concise study briefing email for ${firstName}.
-It is ${greeting.toLowerCase().replace('good ', '')} in Dhaka right now — if you greet the student, say "${greeting}", never a different time of day.
-Include: a warm greeting, ${dayWord} top 3 study priorities with specific topic names, urgent events (if any), and a motivational closing.
+Do NOT open with a time-of-day greeting ("Good morning/afternoon/evening") — the briefing can be sent at any hour.
+Include: a warm opening, ${dayWord} top 3 study priorities with specific topic names, urgent events (if any), and a motivational closing.
 Format as clean HTML using <h2>, <ul><li>, <p>. Do NOT include <html>, <head>, or <body> tags. Under 350 words.`,
         },
         {

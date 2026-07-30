@@ -133,18 +133,46 @@ function stripStructured(content: string): string {
 
 // ── Typing indicator ──────────────────────────────────────────────────────────
 
+/**
+ * Progress lines shown while waiting for the agent. They describe the stages a
+ * request genuinely goes through (read the question → gather context → write the
+ * answer), so the wait reads as work rather than a stall.
+ */
+const THINKING_STAGES = [
+  'Framer is analysing your request...',
+  'Getting the necessary information...',
+  'Composing your answer...',
+]
+
+/** Hold on the last line rather than looping — a loop would imply a restart. */
+const STAGE_HOLD_MS = 4500
+
 function TypingIndicator() {
+  const [stage, setStage] = useState(0)
+
+  useEffect(() => {
+    if (stage >= THINKING_STAGES.length - 1) return
+    const id = setTimeout(() => setStage((s) => s + 1), STAGE_HOLD_MS)
+    return () => clearTimeout(id)
+  }, [stage])
+
+  // Deliberately slower than the reply typewriter — this is a status line, not
+  // content, so it should feel calm rather than race the eye.
+  const shown = useTypewriter(THINKING_STAGES[stage], true, 26)
+
   return (
     <div className="flex items-center gap-3 px-1 py-2">
       <span className="w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 bg-card">
         <BrandLogo size={16} />
       </span>
-      <div className="flex gap-1 items-center">
-        {[0, 1, 2].map((i) => (
-          <span key={i} className="w-1.5 h-1.5 rounded-full bg-muted-foreground"
-            style={{ animation: 'blink-dot 1.2s cubic-bezier(0.22, 1, 0.36, 1) infinite', animationDelay: `${i * 120}ms` }} />
-        ))}
-      </div>
+      <span
+        aria-live="polite"
+        className="text-sm"
+        style={{ color: 'var(--muted-foreground)' }}
+      >
+        {shown}
+        <span className="thinking-caret" aria-hidden="true">▍</span>
+      </span>
     </div>
   )
 }
