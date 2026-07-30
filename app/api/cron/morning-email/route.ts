@@ -13,6 +13,8 @@ import { greetingForHour } from '@/lib/utils'
 import { getCarryForward, dhakaDateStr } from '@/lib/agent/block-status'
 import { daysUntilDate } from '@/lib/utils'
 
+export const maxDuration = 60
+
 /** Current Asia/Dhaka time as { hhmm: "HH:MM", dateStr: "YYYY-MM-DD" }. */
 function dhakaNow(): { hour: number; minute: number; dateStr: string } {
   const parts = new Intl.DateTimeFormat('en-CA', {

@@ -8,6 +8,8 @@ import { isAuthorizedCron } from '@/lib/cron-auth'
 import { db } from '@/lib/db'
 import { studySettings } from '@/lib/db/schema'
 
+export const maxDuration = 60
+
 export async function GET(request: Request) {
   if (!isAuthorizedCron(request)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })

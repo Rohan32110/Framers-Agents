@@ -3,6 +3,7 @@ import { sendBriefingEmail } from '@/lib/agent/email-briefing'
 import { userIdFromBearer } from '@/lib/cron-auth'
 
 export const runtime = 'nodejs'
+export const maxDuration = 60
 
 /** Status code for a failure message, so the UI keeps its existing behaviour. */
 function statusFor(error: string): number {

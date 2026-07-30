@@ -7,7 +7,6 @@ import { mergeExamOverrides, buildNowContext, type ExamOverride } from '@/lib/ag
 import { buildTodayPlan, buildSevenDayPlan, type StudyBlock } from '@/lib/agent/scheduler'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { actionTools, executeAction, isActionTool, type ActionArgs, type ActionContext } from '@/lib/agent/actions'
-import { reflectOnPlan, extractStudyPlan } from '@/lib/agent/loop'
 import { userIdFromBearer } from '@/lib/cron-auth'
 import { db } from '@/lib/db'
 import { automationLog } from '@/lib/db/schema'
@@ -558,6 +557,8 @@ IIUC CONTEXT:
 TONE: Warm and direct like a brilliant senior friend. Use simple English. Use bullet points and bold text. Never be vague.`
 }
 
+export const maxDuration = 60
+
 export async function POST(request: Request) {
   try {
     const { message, studentContext, conversationHistory = [], studyHours, examOverrides, preferredStartTime, preferredModel } = await request.json()
@@ -644,7 +645,7 @@ export async function POST(request: Request) {
 
     let finalResponse = ''
     let iterations = 0
-    const MAX_ITERATIONS = 6
+    const MAX_ITERATIONS = 4
 
     // Surface the very first stage in the activity feed: the agent reading the
     // request before it decides which tools to call.
@@ -718,18 +719,6 @@ export async function POST(request: Request) {
       finalResponse = 'Reached maximum tool iterations. Please try rephrasing your question.'
     }
 
-    // Reflection pass: if the agent produced a study plan, critique and correct
-    // it before returning, then splice the improved plan back into the response.
-    const plan = extractStudyPlan(finalResponse)
-    if (plan) {
-      logStep(actionCtx?.userId, 'agent_reflect:study_plan', { reviewing: true })
-      const corrected = await reflectOnPlan(plan.json, ctx, examOverrides, buildNowContext())
-      if (corrected !== plan.json) {
-        finalResponse =
-          finalResponse.slice(0, plan.start) + corrected + finalResponse.slice(plan.end)
-      }
-    }
-
     // Increment session counter once per chat turn (save_memory no longer does this).
     if (actionCtx) {
       void (async () => {
@@ -756,9 +745,13 @@ export async function POST(request: Request) {
     // Never leak raw provider errors (e.g. tool_use_failed JSON) to the user.
     // Return a friendly message as a normal response so the chat UI renders it
     // as the assistant speaking, not a red error bubble with raw JSON.
+    const isTimeout =
+      error instanceof Error &&
+      (error.name === 'AbortError' || /timed? ?out/i.test(error.message))
     return NextResponse.json({
-      response:
-        "Sorry — I hit a snag. The AI service may be busy. Please try again in a moment.",
+      response: isTimeout
+        ? "That took too long to generate. Try asking for a shorter plan, or ask again."
+        : "Sorry — I hit a snag. The AI service may be busy. Please try again in a moment.",
     })
   }
 }
