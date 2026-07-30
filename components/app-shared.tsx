@@ -8,8 +8,6 @@ import {
   ZapIcon,
   BellIcon,
   SettingsIcon,
-  HelpCircleIcon,
-  ActivityIcon,
 } from "lucide-react";
 
 export type SidebarNavItem = {
@@ -25,66 +23,36 @@ export type SidebarNavGroup = {
   items: SidebarNavItem[];
 };
 
+/**
+ * Primary rail destinations. Deliberately short — a rail stops being
+ * scannable past ~6 items. Everything else lives under Settings or inside
+ * the page it belongs to.
+ */
+export const railNavItems: SidebarNavItem[] = [
+  { title: "Home", path: "/framer-agent", icon: <LayoutGridIcon /> },
+  { title: "Ask", path: "/framer-agent/chat", icon: <MessageSquareTextIcon /> },
+  { title: "Syllabus", path: "/framer-agent/progress", icon: <BarChart2Icon /> },
+  {
+    title: "Knowledge",
+    path: "/framer-agent/knowledge-graph",
+    icon: <NetworkIcon />,
+  },
+  { title: "Schedule", path: "/framer-agent/calendar", icon: <CalendarIcon /> },
+  { title: "Workflows", path: "/framer-agent/workflows", icon: <ZapIcon /> },
+  { title: "Alerts", path: "/framer-agent/notifications", icon: <BellIcon /> },
+];
+
+/** Pinned to the bottom of the rail, above the brand mark. */
+export const railFooterItems: SidebarNavItem[] = [
+  { title: "Settings", path: "/framer-agent/settings", icon: <SettingsIcon /> },
+];
+
+/** Every primary destination lives on the rail; nothing is hidden away. */
+export const secondaryNavItems: SidebarNavItem[] = [];
+
 export const navGroups: SidebarNavGroup[] = [
-  {
-    items: [
-      {
-        title: "Home",
-        path: "/framer-agent",
-        icon: <LayoutGridIcon />,
-      },
-      {
-        title: "Ask Framer",
-        path: "/framer-agent/chat",
-        icon: <MessageSquareTextIcon />,
-      },
-    ],
-  },
-  {
-    label: "Academics",
-    items: [
-      {
-        title: "Syllabus",
-        path: "/framer-agent/progress",
-        icon: <BarChart2Icon />,
-      },
-      {
-        title: "Knowledge Map",
-        path: "/framer-agent/knowledge-graph",
-        icon: <NetworkIcon />,
-      },
-      {
-        title: "Integrations",
-        path: "/framer-agent/calendar",
-        icon: <CalendarIcon />,
-      },
-    ],
-  },
-  {
-    label: "Automation",
-    items: [
-      {
-        title: "Workflows",
-        path: "/framer-agent/workflows",
-        icon: <ZapIcon />,
-      },
-      {
-        title: "Alerts",
-        path: "/framer-agent/notifications",
-        icon: <BellIcon />,
-      },
-    ],
-  },
-  {
-    label: "Account",
-    items: [
-      {
-        title: "Preferences",
-        path: "/framer-agent/settings",
-        icon: <SettingsIcon />,
-      },
-    ],
-  },
+  { items: railNavItems },
+  { label: "Account", items: railFooterItems },
 ];
 
 export const footerNavLinks: SidebarNavItem[] = [];

@@ -68,24 +68,16 @@ export function RiskAlert({ ctx }: RiskAlertProps) {
         return (
           <div
             key={alert.id}
-            className={`flex items-start gap-3 px-4 py-3 rounded-xl border ${
-              isRed
-                ? 'bg-red-50 border-red-200 text-red-800'
-                : 'bg-amber-50 border-amber-200 text-amber-900'
-            }`}
+            className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3"
             role="alert"
           >
-            <div className="shrink-0 mt-0.5">
-              {isRed ? (
-                <AlertCircle size={15} className="text-red-600" />
-              ) : (
-                <AlertTriangle size={15} className="text-amber-600" />
-              )}
-            </div>
-            <p className="text-sm flex-1 leading-snug">{alert.message}</p>
+            <span className="mt-0.5 shrink-0 text-muted-foreground">
+              {isRed ? <AlertCircle size={15} /> : <AlertTriangle size={15} />}
+            </span>
+            <p className="flex-1 text-sm leading-snug text-foreground">{alert.message}</p>
             <button
               onClick={() => setDismissed((prev) => new Set([...prev, alert.id]))}
-              className="shrink-0 opacity-50 hover:opacity-100 transition-opacity"
+              className="shrink-0 text-muted-foreground transition-opacity hover:text-foreground"
               aria-label="Dismiss alert"
             >
               <X size={14} />

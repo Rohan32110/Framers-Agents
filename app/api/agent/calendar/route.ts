@@ -7,6 +7,7 @@ import {
   createCalendarEvent,
   type GoogleTokens,
 } from '@/lib/google-calendar'
+import { userIdFromBearer } from '@/lib/cron-auth'
 
 /**
  * POST /api/agent/calendar
@@ -31,22 +32,10 @@ interface CalendarEvent {
   colorId?: string // 1-11 per Google Calendar API
 }
 
-/** Derive a stable user ID from the Supabase JWT sub claim. */
-function getUserIdFromAuth(authHeader: string | null): string | null {
-  if (!authHeader) return null
-  try {
-    const token = authHeader.replace('Bearer ', '')
-    const parts = token.split('.')
-    if (parts.length !== 3) return null
-    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString())
-    return payload.sub ?? null
-  } catch {
-    return null
-  }
-}
-
 export async function POST(req: Request) {
-  const userId = getUserIdFromAuth(req.headers.get('Authorization'))
+  // Verify the JWT signature — the resolved user id gates access to this user's
+  // stored Google tokens, so a forged `sub` must never be trusted.
+  const userId = await userIdFromBearer(req.headers.get('Authorization'))
   if (!userId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }

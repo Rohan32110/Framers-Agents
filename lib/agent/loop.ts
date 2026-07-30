@@ -156,7 +156,9 @@ export function executeReadTool(
     case 'build_study_plan': {
       const allEvents = eventsOf(ctx, overrides)
       const urgentExams = allEvents
-        .filter((e) => daysUntilDate(e.date) <= 7)
+        // Only future exams. A past exam must never drive a plan (it showed up
+        // as "in -29 days" and skewed the watchdog's urgency ranking).
+        .filter((e) => daysUntilDate(e.date) >= 0 && daysUntilDate(e.date) <= 7)
         .sort((a, b) => daysUntilDate(a.date) - daysUntilDate(b.date))
       const weakCourses = (ctx.courses ?? [])
         .filter((c) => c.totalTopics > 0 && (c.progressPercent ?? 0) < 70)

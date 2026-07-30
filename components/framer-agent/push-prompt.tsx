@@ -61,20 +61,24 @@ export function PushPrompt({ onSubscribed, accessToken }: PushPromptProps) {
   }
 
   return (
-    <div className="mx-4 mb-3 flex items-center gap-3 rounded-xl bg-white border border-border px-4 py-3 card-shadow">
-      <div className="shrink-0 w-8 h-8 rounded-full bg-primary/15 flex items-center justify-center">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M8 1a5.5 5.5 0 0 1 5.5 5.5c0 2.5.5 3.5 1 4.5H1.5c.5-1 1-2 1-4.5A5.5 5.5 0 0 1 8 1zM6 11.5a2 2 0 0 0 4 0" stroke="currentColor" className="text-primary" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    <div
+      className="flex items-center gap-3 rounded-xl px-4 py-3"
+      style={{ background: 'var(--card)', border: '1px solid var(--border)', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}
+    >
+      <div className="shrink-0 w-8 h-8 rounded-full flex items-center justify-center" style={{ background: 'var(--border)' }}>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ color: 'var(--accent-sky)' }}>
+          <path d="M8 1a5.5 5.5 0 0 1 5.5 5.5c0 2.5.5 3.5 1 4.5H1.5c.5-1 1-2 1-4.5A5.5 5.5 0 0 1 8 1zM6 11.5a2 2 0 0 0 4 0" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-foreground text-xs font-medium">Enable notifications</p>
-        <p className="text-muted-foreground text-xs">Get exam alerts and daily briefings</p>
+        <p className="text-xs font-semibold" style={{ color: 'var(--foreground)' }}>Enable notifications</p>
+        <p className="text-xs" style={{ color: 'var(--muted-foreground)' }}>Get exam alerts and daily briefings</p>
       </div>
-      <div className="flex gap-2 shrink-0">
+      <div className="flex gap-2 shrink-0 items-center">
         <button
           onClick={() => setDismissed(true)}
-          className="text-muted-foreground text-xs hover:text-foreground transition-colors px-2 py-1"
+          className="text-xs transition-colors px-2 py-1"
+          style={{ color: 'var(--muted-foreground)' }}
           aria-label="Dismiss notification prompt"
         >
           Later
@@ -82,7 +86,8 @@ export function PushPrompt({ onSubscribed, accessToken }: PushPromptProps) {
         <button
           onClick={handleEnable}
           disabled={loading}
-          className="bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-medium px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+          className="text-xs font-semibold px-3 py-1.5 rounded-lg transition-opacity hover:opacity-90 disabled:opacity-50 text-white"
+          style={{ background: 'linear-gradient(135deg,var(--accent-sky),var(--accent-sky))' }}
         >
           {loading ? '...' : 'Enable'}
         </button>

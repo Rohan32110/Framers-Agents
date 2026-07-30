@@ -2,7 +2,7 @@ export default function FramerAgentLoading() {
   return (
     <div className="flex flex-col h-screen bg-background">
       {/* Header skeleton */}
-      <div className="flex items-center gap-3 px-5 h-14 border-b border-border bg-white">
+      <div className="flex items-center gap-3 px-5 h-14 border-b border-border" style={{ background: 'var(--card)' }}>
         <div className="w-8 h-8 rounded-full bg-muted animate-pulse" />
         <div className="flex flex-col gap-1.5">
           <div className="w-24 h-3.5 rounded bg-muted animate-pulse" />
@@ -33,7 +33,7 @@ export default function FramerAgentLoading() {
         </div>
 
         {/* Timeline skeleton */}
-        <div className="rounded-lg bg-white border border-border overflow-hidden">
+        <div className="rounded-lg border border-border overflow-hidden" style={{ background: 'var(--card)' }}>
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="flex items-center gap-3 px-4 py-3 border-b border-border last:border-0">
               <div className="w-2 h-2 rounded-full bg-muted animate-pulse" />

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { automationLog } from '@/lib/db/schema'
 import { eq, desc } from 'drizzle-orm'
+import { userIdFromBearer } from '@/lib/cron-auth'
 
 export const runtime = 'nodejs'
 
@@ -14,19 +15,6 @@ export const runtime = 'nodejs'
  * Auth: Framedit Supabase JWT in the Authorization header (Bearer ...).
  * framEditUserId == the JWT sub claim.
  */
-
-function getUserIdFromAuth(authHeader: string | null): string | null {
-  if (!authHeader) return null
-  try {
-    const token = authHeader.replace('Bearer ', '')
-    const parts = token.split('.')
-    if (parts.length !== 3) return null
-    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString())
-    return payload.sub ?? null
-  } catch {
-    return null
-  }
-}
 
 /** Human-readable label + kind for each logged action type. */
 function describe(actionType: string, payload: unknown): { label: string; kind: string } {
@@ -161,7 +149,8 @@ function describe(actionType: string, payload: unknown): { label: string; kind: 
       return { label: to ? `Morning briefing sent to ${to}` : 'Sent your morning briefing email', kind: 'email' }
     }
     case 'calendar_push': {
-      const count = typeof p.count === 'number' ? p.count : null
+      // calendar-push logs the count under `eventsCreated` (not `count`).
+      const count = typeof p.eventsCreated === 'number' ? p.eventsCreated : null
       return { label: count !== null ? `Pushed ${count} study block${count === 1 ? '' : 's'} to your calendar` : "Pushed today's plan to your calendar", kind: 'calendar' }
     }
     case 'framedit_sync':
@@ -175,7 +164,7 @@ function describe(actionType: string, payload: unknown): { label: string; kind: 
 }
 
 export async function GET(request: Request) {
-  const userId = getUserIdFromAuth(request.headers.get('Authorization'))
+  const userId = await userIdFromBearer(request.headers.get('Authorization'))
   if (!userId) {
     return NextResponse.json({ activity: [] }, { status: 200 })
   }

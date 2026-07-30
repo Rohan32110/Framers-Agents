@@ -23,13 +23,13 @@ type BlockState = 'done' | 'skipped' | 'too_hard' | null
 function BookSVG() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path d="M2 3C2 2.45 2.45 2 3 2H8V14H3C2.45 14 2 13.55 2 13V3Z" fill="rgba(124,92,252,0.15)" stroke="#7C5CFC" strokeWidth="1.2" />
-      <path d="M8 2H13C13.55 2 14 2.45 14 3V13C14 13.55 13.55 14 13 14H8V2Z" fill="rgba(124,92,252,0.08)" stroke="#7C5CFC" strokeWidth="1.2" />
-      <line x1="8" y1="2" x2="8" y2="14" stroke="#7C5CFC" strokeWidth="1" />
-      <line x1="4" y1="5" x2="6.5" y2="5" stroke="#7C5CFC" strokeWidth="1" strokeLinecap="round">
+      <path d="M2 3C2 2.45 2.45 2 3 2H8V14H3C2.45 14 2 13.55 2 13V3Z" fill="var(--border)" stroke="var(--accent-sky)" strokeWidth="1.2" />
+      <path d="M8 2H13C13.55 2 14 2.45 14 3V13C14 13.55 13.55 14 13 14H8V2Z" fill="var(--muted)" stroke="var(--accent-sky)" strokeWidth="1.2" />
+      <line x1="8" y1="2" x2="8" y2="14" stroke="var(--accent-sky)" strokeWidth="1" />
+      <line x1="4" y1="5" x2="6.5" y2="5" stroke="var(--accent-sky)" strokeWidth="1" strokeLinecap="round">
         <animate attributeName="x2" values="4;6.5;6.5" dur="0.8s" fill="freeze" />
       </line>
-      <line x1="4" y1="7.5" x2="6.5" y2="7.5" stroke="#7C5CFC" strokeWidth="1" strokeLinecap="round" opacity="0.6">
+      <line x1="4" y1="7.5" x2="6.5" y2="7.5" stroke="var(--accent-sky)" strokeWidth="1" strokeLinecap="round" opacity="0.6">
         <animate attributeName="x2" values="4;6.5;6.5" dur="1s" fill="freeze" />
       </line>
     </svg>
@@ -165,7 +165,7 @@ export function StudyPlanBlock({ blocks, accessToken }: StudyPlanBlockProps) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+        <p className="min-w-0 truncate text-[11px] font-semibold" style={{ color: 'var(--muted-foreground)' }}>
           {totalActive} block{totalActive !== 1 ? 's' : ''} in your plan today
         </p>
         {/* Add to Calendar — only today's blocks; disabled with hint otherwise. */}
@@ -173,8 +173,8 @@ export function StudyPlanBlock({ blocks, accessToken }: StudyPlanBlockProps) {
           onClick={addToCalendar}
           disabled={pushing || todayPushable.length === 0}
           title={todayPushable.length === 0 ? 'These blocks are for another day — use the Integrations page to schedule ahead.' : 'Add today’s blocks to your Google Calendar'}
-          className="flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg transition-all disabled:opacity-40"
-          style={{ background: 'rgba(124,92,252,0.1)', border: '1px solid rgba(124,92,252,0.25)', color: '#A78BFA' }}
+          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold px-2.5 py-1.5 rounded-lg transition-all disabled:opacity-40"
+          style={{ background: 'var(--muted)', border: '1px solid var(--border)', color: 'var(--accent-sky)' }}
         >
           <CalendarPlus size={12} />
           {pushing ? 'Adding…' : 'Add to Calendar'}
@@ -182,7 +182,10 @@ export function StudyPlanBlock({ blocks, accessToken }: StudyPlanBlockProps) {
       </div>
 
       {calendarMsg && (
-        <p className="text-[11px]" style={{ color: calendarMsg.includes('✓') ? '#34D399' : '#F87171' }}>
+        <p
+          className="text-[11px]"
+          style={{ color: calendarMsg.includes('✓') ? 'var(--accent-sky)' : 'var(--danger-text)' }}
+        >
           {calendarMsg}
         </p>
       )}
@@ -192,11 +195,11 @@ export function StudyPlanBlock({ blocks, accessToken }: StudyPlanBlockProps) {
         if (state === 'skipped') {
           return (
             <div key={i} className="rounded-lg px-4 py-2.5 flex items-center justify-between gap-3"
-              style={{ background: 'var(--bg-card)', border: '1px dashed var(--border-mid)', opacity: 0.6 }}>
-              <span className="text-xs line-through" style={{ color: 'var(--text-muted)' }}>
+              style={{ background: 'var(--card)', border: '1px dashed var(--border)', opacity: 0.6 }}>
+              <span className="text-xs line-through" style={{ color: 'var(--muted-foreground)' }}>
                 {block.course} — will reschedule to tomorrow
               </span>
-              <button onClick={() => setStatus(i, 'skipped')} className="text-[11px] underline" style={{ color: 'var(--text-muted)' }}>
+              <button onClick={() => setStatus(i, 'skipped')} className="text-[11px] underline" style={{ color: 'var(--muted-foreground)' }}>
                 undo
               </button>
             </div>
@@ -207,31 +210,27 @@ export function StudyPlanBlock({ blocks, accessToken }: StudyPlanBlockProps) {
         const isHard = state === 'too_hard'
 
         return (
-          <div key={i} className="rounded-lg p-4 transition-all"
-            style={{
-              background: 'var(--bg-card)',
-              border: `1px solid ${isDone ? 'rgba(52,211,153,0.3)' : isHard ? 'rgba(251,191,36,0.3)' : 'rgba(124,92,252,0.15)'}`,
-              boxShadow: '0 2px 12px rgba(124,92,252,0.08), inset 0 1px 0 rgba(255,255,255,0.05)',
-            }}>
+          <div key={i} className="rounded-lg border p-4 transition-all"
+            style={{ background: 'var(--card)' }}>
             <div className="flex items-start gap-3">
               <div className="shrink-0 w-8 h-8 rounded-lg flex items-center justify-center mt-0.5"
-                style={{ background: 'rgba(124,92,252,0.12)', border: '1px solid rgba(124,92,252,0.2)' }}>
+                style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
                 <BookSVG />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-xs mb-0.5 font-medium" style={{ color: 'var(--text-muted)' }}>
+                <p className="text-xs mb-0.5 font-medium" style={{ color: 'var(--muted-foreground)' }}>
                   {block.time}{extraMins > 0 ? ` +${extraMins} min` : ''}
                 </p>
-                <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)', textDecoration: isDone ? 'line-through' : 'none' }}>{block.course}</p>
-                <p className="text-xs mt-0.5 line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{block.topic}</p>
+                <p className="text-sm font-semibold" style={{ color: 'var(--foreground)', textDecoration: isDone ? 'line-through' : 'none' }}>{block.course}</p>
+                <p className="text-xs mt-0.5 line-clamp-2" style={{ color: 'var(--muted-foreground)' }}>{block.topic}</p>
                 {block.reason && (
-                  <p className="text-[11px] mt-1 italic" style={{ color: 'rgba(167,139,250,0.7)' }}>{block.reason}</p>
+                  <p className="text-[11px] mt-1" style={{ color: 'var(--muted-foreground)' }}>{block.reason}</p>
                 )}
                 {isHard && (
-                  <p className="text-[11px] mt-1" style={{ color: '#FBBF24' }}>Flagged tough — more time tomorrow.</p>
+                  <p className="text-[11px] mt-1" style={{ color: 'var(--accent-sky)' }}>Flagged tough — more time tomorrow.</p>
                 )}
                 {isDone && (
-                  <p className="text-[11px] mt-1" style={{ color: '#34D399' }}>Completed ✓</p>
+                  <p className="text-[11px] mt-1" style={{ color: 'var(--accent-sky)' }}>Completed ✓</p>
                 )}
               </div>
             </div>
@@ -239,22 +238,22 @@ export function StudyPlanBlock({ blocks, accessToken }: StudyPlanBlockProps) {
             <div className="flex flex-wrap gap-2 mt-3">
               <button onClick={() => setStatus(i, 'done')} disabled={busy[i]}
                 className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-all hover:opacity-90 disabled:opacity-50"
-                style={{ background: isDone ? 'rgba(52,211,153,0.18)' : 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.3)', color: '#34D399' }}>
+                style={{ background: isDone ? 'var(--border)' : 'var(--muted)', border: '1px solid var(--border)', color: 'var(--accent-sky)' }}>
                 <Check size={11} /> Done
               </button>
               <button onClick={() => setStatus(i, 'skipped')} disabled={busy[i]}
                 className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-all hover:opacity-90 disabled:opacity-50"
-                style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-secondary)' }}>
+                style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--muted-foreground)' }}>
                 <SkipForward size={11} /> Skip
               </button>
               <button onClick={() => setStatus(i, 'too_hard')} disabled={busy[i]}
                 className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-all hover:opacity-90 disabled:opacity-50"
-                style={{ background: isHard ? 'rgba(251,191,36,0.18)' : 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.3)', color: '#FBBF24' }}>
+                style={{ background: isHard ? 'var(--border)' : 'var(--muted)', border: '1px solid var(--border)', color: 'var(--accent-sky)' }}>
                 <AlertTriangle size={11} /> Too hard
               </button>
               <button onClick={() => extend(i)}
                 className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg transition-all hover:opacity-90"
-                style={{ background: 'rgba(124,92,252,0.08)', border: '1px solid rgba(124,92,252,0.2)', color: '#A78BFA' }}>
+                style={{ background: 'var(--muted)', border: '1px solid var(--border)', color: 'var(--accent-sky)' }}>
                 <Plus size={11} /> +15 min
               </button>
             </div>

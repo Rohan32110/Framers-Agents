@@ -7,13 +7,14 @@ import { createFrameditClient } from '@/lib/framedit-client'
 import { AppShell } from '@/components/framer-agent/app-shell'
 import { useStudentData } from '@/hooks/use-student-data'
 import { daysUntilDate } from '@/lib/utils'
-import Image from 'next/image'
+import { PageHero, StatPill } from '@/components/framer-agent/page-hero'
 import {
   LogOut, User, Bell, CheckCircle,
   Clock, Plus, Trash2, AlertTriangle, Save, Mail, BarChart2,
   Loader2, ChevronRight, Zap, Sun, Moon
 } from 'lucide-react'
 import { useTheme } from '@/lib/use-theme'
+import { useStudySettings } from '@/components/framer-agent/study-settings-provider'
 
 interface ExamOverride { courseCode: string; date: string }
 
@@ -33,7 +34,7 @@ function Toggle({ on, onToggle, disabled }: { on: boolean; onToggle: () => void;
   return (
     <button type="button" onClick={onToggle} disabled={disabled}
       className="relative w-11 h-6 rounded-full transition-all duration-300 shrink-0 disabled:opacity-40"
-      style={{ background: on ? 'linear-gradient(135deg,#7C5CFC,#4F8EF7)' : 'rgba(255,255,255,0.1)', boxShadow: on ? '0 0 14px rgba(124,92,252,0.4)' : 'none' }}
+      style={{ background: on ? 'linear-gradient(135deg,var(--accent-sky),var(--accent-sky))' : 'rgba(255,255,255,0.1)', boxShadow: on ? '0 0 14px var(--border)' : 'none' }}
       role="switch" aria-checked={on}>
       <span className="absolute top-1 w-4 h-4 rounded-full bg-white shadow transition-transform duration-300"
         style={{ left: on ? 'calc(100% - 1.25rem)' : '0.25rem' }} />
@@ -43,9 +44,61 @@ function Toggle({ on, onToggle, disabled }: { on: boolean; onToggle: () => void;
 
 function Label({ children }: { children: React.ReactNode }) {
   return (
-    <p className="text-[10px] font-bold uppercase tracking-[0.12em] mb-1.5" style={{ color: 'var(--text-muted)' }}>
+    <p className="text-[10px] font-bold uppercase tracking-[0.12em] mb-1.5" style={{ color: 'var(--muted-foreground)' }}>
       {children}
     </p>
+  )
+}
+
+/** A labelled on/off switch. Changes are staged locally and persisted on Save. */
+function ToggleRow({
+  label,
+  hint,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string
+  hint?: string
+  checked: boolean
+  disabled?: boolean
+  onChange: (value: boolean) => void
+}) {
+  return (
+    <div
+      className="flex items-center gap-3 rounded-xl px-4 py-3"
+      style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}
+    >
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>
+          {label}
+        </p>
+        {hint && (
+          <p className="mt-0.5 text-[11px]" style={{ color: 'var(--muted-foreground)' }}>
+            {hint}
+          </p>
+        )}
+      </div>
+      {/* Flex-based knob rather than absolute positioning — the latter escaped
+          the track. The off-state track needs its own visible fill, since
+          `--border` is nearly invisible against the card in dark mode. */}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className="flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors disabled:opacity-40"
+        style={{
+          background: checked ? 'var(--accent-sky)' : 'var(--muted-foreground)',
+          justifyContent: checked ? 'flex-end' : 'flex-start',
+          cursor: disabled ? 'not-allowed' : 'pointer',
+        }}
+      >
+        <span className="block size-4 rounded-full bg-white shadow-sm transition-all" />
+      </button>
+    </div>
   )
 }
 
@@ -55,8 +108,8 @@ function FieldInput({ label, hint, ...props }: { label: string; hint?: string } 
       <Label>{label}</Label>
       <input {...props}
         className="w-full rounded-xl px-3 py-2.5 text-sm focus:outline-none transition-all"
-        style={{ background: 'var(--bg-input)', border: '1px solid var(--border-mid)', color: 'var(--text-primary)' }} />
-      {hint && <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>{hint}</p>}
+        style={{ background: 'var(--muted)', border: '1px solid var(--border)', color: 'var(--foreground)' }} />
+      {hint && <p className="text-[11px] mt-1" style={{ color: 'var(--muted-foreground)' }}>{hint}</p>}
     </div>
   )
 }
@@ -97,14 +150,14 @@ function FeasibilityAlert({ ctx, hoursPerDay, examOverrides }: {
       {alerts.map((a) => (
         <div key={a.course} className="flex items-center gap-3 rounded-xl px-3 py-2.5"
           style={a.possible
-            ? { background: 'rgba(52,211,153,0.07)', border: '1px solid rgba(52,211,153,0.18)' }
-            : { background: 'rgba(248,113,113,0.07)', border: '1px solid rgba(248,113,113,0.18)' }}>
+            ? { background: 'var(--muted)', border: '1px solid var(--border)' }
+            : { background: 'var(--muted)', border: '1px solid var(--border)' }}>
           {a.possible
-            ? <CheckCircle size={13} style={{ color: '#34D399' }} className="shrink-0" />
-            : <AlertTriangle size={13} style={{ color: '#F87171' }} className="shrink-0" />}
+            ? <CheckCircle size={13} style={{ color: 'var(--accent-sky)' }} className="shrink-0" />
+            : <AlertTriangle size={13} style={{ color: 'var(--accent-sky)' }} className="shrink-0" />}
           <div className="flex-1 min-w-0">
-            <span className="text-xs font-semibold" style={{ color: a.possible ? '#6EE7B7' : '#FCA5A5' }}>{a.course}</span>
-            <span className="text-xs ml-1.5" style={{ color: 'var(--text-muted)' }}>
+            <span className="text-xs font-semibold" style={{ color: a.possible ? 'var(--accent-sky)' : 'var(--accent-sky)' }}>{a.course}</span>
+            <span className="text-xs ml-1.5" style={{ color: 'var(--muted-foreground)' }}>
               {a.possible
                 ? `${a.daysLeft}d left · ${a.hoursNeeded.toFixed(1)}h needed · feasible`
                 : `Need ${a.hoursNeeded.toFixed(1)}h but only ${(a.daysLeft * hoursPerDay).toFixed(1)}h available`}
@@ -124,53 +177,33 @@ export default function SettingsPage() {
   const { dark, toggle } = useTheme()
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [saveError, setSaveError] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
-  const [googleConnected, setGoogleConnected] = useState(false)
   const [newOverride, setNewOverride] = useState<ExamOverride>({ courseCode: '', date: '' })
-const [settings, setSettings] = useState<StudySettingsState>({
-    studyHoursPerDay: 1.0,
-    preferredStartTime: '09:00',
-    morningBriefingTime: '09:00',
-    morningEmailEnabled: false,
-    morningEmailAddress: '',
-    examDateOverrides: [],
-    calendarAutoPushEnabled: false,
-  })
-
-  const loadSettings = useCallback(async () => {
-    if (!accessToken) return
-    try {
-      const res = await fetch('/api/study-settings', { headers: { Authorization: `Bearer ${accessToken}` } })
-      if (res.ok) {
-        const data = await res.json()
-        setSettings({
-          studyHoursPerDay: data.studyHoursPerDay ?? 1.0,
-          preferredStartTime: data.preferredStartTime ?? '09:00',
-          morningBriefingTime: data.morningBriefingTime ?? '09:00',
-          morningEmailEnabled: data.morningEmailEnabled ?? false,
-          morningEmailAddress: data.morningEmailAddress ?? '',
-          examDateOverrides: data.examDateOverrides ?? [],
-          calendarAutoPushEnabled: data.calendarAutoPushEnabled ?? false,
-        })
-        setGoogleConnected(!!data.googleConnected)
-      }
-    } catch { /* use defaults */ }
-  }, [accessToken])
-
-  useEffect(() => { loadSettings() }, [loadSettings])
+  // Shared with Home/Calendar/Workflows — saving here updates them instantly.
+  const {
+    settings,
+    loading: settingsLoading,
+    googleConnected,
+    setLocal: setSettings,
+    save,
+    refresh: loadSettings,
+  } = useStudySettings()
 
   async function saveSettings() {
-    if (!accessToken) return
     setSaving(true)
-    try {
-      await fetch('/api/study-settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify(settings),
-      })
+    setSaveError(false)
+    // A failed save must NOT show "Saved!" — surface it so the user knows
+    // their changes did not persist.
+    const ok = await save()
+    setSaving(false)
+    if (ok) {
       setSaved(true)
       setTimeout(() => setSaved(false), 3000)
-    } catch { /* ignore */ } finally { setSaving(false) }
+    } else {
+      setSaveError(true)
+      setTimeout(() => setSaveError(false), 5000)
+    }
   }
 
   async function handleSignOut() {
@@ -200,93 +233,69 @@ const [settings, setSettings] = useState<StudySettingsState>({
 
   return (
     <AppShell>
-      <div className="min-h-full flex flex-col">
+      <div className="p-5 md:p-8 flex flex-col gap-6 pb-28 md:pb-10">
 
-        {/* ── Page header ───────────────────────────────────────────────── */}
-        <div className="page-hero relative overflow-hidden px-5 py-7 md:px-8 md:py-9 shrink-0"
-          style={{ background: 'linear-gradient(135deg, #0F1020 0%, #12102A 60%, #0F1120 100%)', borderBottom: '1px solid var(--border-subtle)' }}>
-          {/* ambient glows */}
-          <div className="pointer-events-none absolute -top-12 -right-8 w-56 h-56 rounded-full opacity-25"
-            style={{ background: 'radial-gradient(circle, rgba(124,92,252,0.5) 0%, transparent 70%)', filter: 'blur(40px)' }} />
-          <div className="pointer-events-none absolute bottom-0 left-1/4 w-40 h-40 rounded-full opacity-10"
-            style={{ background: 'radial-gradient(circle, rgba(79,142,247,0.6) 0%, transparent 70%)', filter: 'blur(30px)' }} />
-          <div className="pointer-events-none absolute inset-0 opacity-[0.025]"
-            style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.5) 1px, transparent 1px), linear-gradient(90deg,rgba(255,255,255,0.5) 1px,transparent 1px)', backgroundSize: '28px 28px' }} />
+        <PageHero
+          eyebrow="Preferences"
+          title="Settings"
+          description="Configure your study schedule, daily briefing time, exam dates, and integrations."
+          stats={
+            // Show placeholders until the real values land — a plausible-but-
+            // wrong "1h" that flips a second later reads as a bug.
+            settingsLoading ? (
+              <>
+                <StatPill label="Study / day" value="—" />
+                <StatPill label="Google" value="—" />
+                <StatPill label="Email" value="—" />
+                <StatPill label="Overrides" value="—" />
+              </>
+            ) : (
+              <>
+                <StatPill label="Study / day" value={`${hrs}h`} />
+                <StatPill label="Google" value={googleConnected ? 'Connected' : 'Off'} />
+                <StatPill label="Email" value={settings.morningEmailEnabled ? 'On' : 'Off'} />
+                <StatPill label="Overrides" value={settings.examDateOverrides.length} />
+              </>
+            )
+          }
+        />
 
-          <div className="relative flex items-center gap-5 max-w-3xl">
-            <div className="flex-1">
-              <p className="hero-eyebrow text-[10px] font-bold uppercase tracking-[0.14em] mb-2" style={{ color: '#A78BFA' }}>Preferences</p>
-              <h1 className="text-2xl md:text-3xl font-bold text-white mb-1.5 leading-tight" style={{ fontFamily: 'var(--font-display)' }}>
-                Settings
-              </h1>
-              <p className="text-sm max-w-md leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Configure your study schedule, daily briefing time, exam dates, and integrations.
-              </p>
-
-              {/* Quick-stats row */}
-              <div className="flex flex-wrap items-center gap-2 mt-4">
-                {[
-                  { label: 'Study / day', value: `${hrs}h`, color: '#A78BFA' },
-                  { label: 'Google', value: googleConnected ? 'Connected' : 'Off', color: googleConnected ? '#34D399' : '#F87171' },
-                  { label: 'Email', value: settings.morningEmailEnabled ? 'On' : 'Off', color: settings.morningEmailEnabled ? '#22D3EE' : '#64748B' },
-                  { label: 'Overrides', value: String(settings.examDateOverrides.length), color: '#FBBF24' },
-                ].map((s) => (
-                  <div key={s.label} className="flex items-center gap-1.5 rounded-full px-2.5 py-1"
-                    style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.09)' }}>
-                    <span className="text-xs font-bold" style={{ color: s.color }}>{s.value}</span>
-                    <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{s.label}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="hidden md:block shrink-0 relative">
-              <div className="absolute inset-0 rounded-full opacity-30 animate-pulse-slow"
-                style={{ background: 'radial-gradient(circle, rgba(124,92,252,0.5) 0%, transparent 70%)', filter: 'blur(16px)' }} />
-              <div className="relative w-20 h-20">
-                <Image src="/frameragent.png" alt="Framer" fill className="object-contain animate-float"
-                  style={{ filter: 'drop-shadow(0 0 14px rgba(124,92,252,0.45))' }} />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Body ─────────────────────────────────────────────────────── */}
-        <div className="flex-1 px-5 py-6 md:px-8 md:py-8 pb-28 md:pb-10 w-full">
+        <div className="w-full">
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
 
             {/* ── LEFT COLUMN ─────────────────────────────────────────── */}
             <div className="flex flex-col gap-6">
 
               {/* Card 1: Account */}
-              <div className="rounded-xl overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-                <div className="flex items-center justify-between px-6 py-4" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
+              <div className="rounded-xl overflow-hidden" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+                <div className="flex items-center justify-between px-6 py-4" style={{ borderBottom: '1px solid var(--border)', background: 'var(--muted)' }}>
                   <div className="flex items-center gap-3">
-                    <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(124,92,252,0.15)', border: '1px solid rgba(124,92,252,0.25)' }}>
-                      <User size={13} style={{ color: '#A78BFA' }} />
+                    <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'var(--border)', border: '1px solid var(--border)' }}>
+                      <User size={13} style={{ color: 'var(--accent-sky)' }} />
                     </div>
-                    <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Account</p>
+                    <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Account</p>
                   </div>
                   <button onClick={handleSignOut} disabled={signingOut}
                     className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-all hover:opacity-80"
-                    style={{ background: 'rgba(248,113,113,0.1)', color: '#F87171', border: '1px solid rgba(248,113,113,0.2)' }}>
+                    style={{ background: 'var(--muted)', color: 'var(--accent-sky)', border: '1px solid var(--border)' }}>
                     <LogOut size={11} /> {signingOut ? 'Signing out…' : 'Sign out'}
                   </button>
                 </div>
                 <div className="px-6 py-5">
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 text-lg font-bold"
-                      style={{ background: 'linear-gradient(135deg,#7C5CFC,#4F8EF7)', color: '#fff' }}>
+                      style={{ background: 'linear-gradient(135deg,var(--accent-sky),var(--accent-sky))', color: '#fff' }}>
                       {(ctx?.student?.fullName ?? ctx?.student?.name ?? 'U')[0].toUpperCase()}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-base font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
+                      <p className="text-base font-semibold truncate" style={{ color: 'var(--foreground)' }}>
                         {ctx?.student?.fullName ?? ctx?.student?.name ?? '—'}
                       </p>
-                      <p className="text-xs truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>{ctx?.student?.email ?? '—'}</p>
+                      <p className="text-xs truncate mt-0.5" style={{ color: 'var(--muted-foreground)' }}>{ctx?.student?.email ?? '—'}</p>
                     </div>
                   </div>
                   {ctx?.student && (
-                    <div className="flex flex-wrap gap-2 mt-4 pt-4" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+                    <div className="flex flex-wrap gap-2 mt-4 pt-4" style={{ borderTop: '1px solid var(--border)' }}>
                       {[
                         ctx.student.department,
                         ctx.student.semester != null && `Semester ${ctx.student.semester}`,
@@ -294,7 +303,7 @@ const [settings, setSettings] = useState<StudySettingsState>({
                         ctx.student.cgpa && `CGPA ${ctx.student.cgpa}`,
                       ].filter(Boolean).map((tag) => (
                         <span key={String(tag)} className="text-xs font-medium px-3 py-1 rounded-full"
-                          style={{ background: 'rgba(124,92,252,0.1)', border: '1px solid rgba(124,92,252,0.18)', color: '#A78BFA' }}>
+                          style={{ background: 'var(--muted)', border: '1px solid var(--border)', color: 'var(--accent-sky)' }}>
                           {tag}
                         </span>
                       ))}
@@ -304,35 +313,37 @@ const [settings, setSettings] = useState<StudySettingsState>({
               </div>
 
               {/* Card 2: Study Schedule */}
-              <div className="rounded-xl overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-                <div className="flex items-center gap-3 px-6 py-4" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(79,142,247,0.15)', border: '1px solid rgba(79,142,247,0.25)' }}>
-                    <Clock size={13} style={{ color: '#93C5FD' }} />
+              <div className="rounded-xl overflow-hidden" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+                <div className="flex items-center gap-3 px-6 py-4" style={{ borderBottom: '1px solid var(--border)', background: 'var(--muted)' }}>
+                  <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'var(--border)', border: '1px solid var(--border)' }}>
+                    <Clock size={13} style={{ color: 'var(--accent-sky)' }} />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Study Schedule</p>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Daily hours and preferred start time</p>
+                    <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Study Schedule</p>
+                    <p className="text-xs" style={{ color: 'var(--muted-foreground)' }}>Daily hours and preferred start time</p>
                   </div>
                 </div>
                 <div className="px-6 py-5 flex flex-col gap-5">
                   <div>
                     <div className="flex items-center justify-between mb-3">
-                      <p className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Study hours per day</p>
+                      <p className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted-foreground)' }}>Study hours per day</p>
                       <span className="text-sm font-bold px-3 py-0.5 rounded-full"
-                        style={{ background: 'rgba(79,142,247,0.15)', color: '#93C5FD', border: '1px solid rgba(79,142,247,0.25)' }}>
-                        {hrs}h / day
+                        style={{ background: 'var(--border)', color: 'var(--accent-sky)', border: '1px solid var(--border)' }}>
+                        {settingsLoading ? '—' : `${hrs}h / day`}
                       </span>
                     </div>
                     <input type="range" min={0.5} max={12} step={0.5} value={hrs}
+                      disabled={settingsLoading}
                       onChange={(e) => setSettings((s) => ({ ...s, studyHoursPerDay: parseFloat(e.target.value) }))}
-                      className="w-full" style={{ accentColor: '#4F8EF7' }} />
-                    <div className="flex justify-between text-[11px] mt-1.5" style={{ color: 'var(--text-muted)' }}>
+                      className="w-full disabled:opacity-40" style={{ accentColor: 'var(--accent-sky)' }} />
+                    <div className="flex justify-between text-[11px] mt-1.5" style={{ color: 'var(--muted-foreground)' }}>
                       <span>30 min</span><span>6 h</span><span>12 h</span>
                     </div>
                   </div>
-                  <div style={{ borderTop: '1px solid var(--border-subtle)' }} />
+                  <div style={{ borderTop: '1px solid var(--border)' }} />
                   <FieldInput label="Preferred study start time" type="time"
-                    value={settings.preferredStartTime}
+                    value={settingsLoading ? '' : settings.preferredStartTime}
+                    disabled={settingsLoading}
                     onChange={(e) => setSettings((s) => ({ ...s, preferredStartTime: e.target.value }))}
                     hint="Study blocks on your calendar and daily plan start from this time" />
                   <FeasibilityAlert ctx={ctx} hoursPerDay={hrs} examOverrides={settings.examDateOverrides} />
@@ -340,14 +351,14 @@ const [settings, setSettings] = useState<StudySettingsState>({
               </div>
 
               {/* Card 3: Exam Date Overrides */}
-              <div className="rounded-xl overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-                <div className="flex items-center gap-3 px-6 py-4" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(251,191,36,0.15)', border: '1px solid rgba(251,191,36,0.25)' }}>
-                    <BarChart2 size={13} style={{ color: '#FBBF24' }} />
+              <div className="rounded-xl overflow-hidden" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+                <div className="flex items-center gap-3 px-6 py-4" style={{ borderBottom: '1px solid var(--border)', background: 'var(--muted)' }}>
+                  <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'var(--border)', border: '1px solid var(--border)' }}>
+                    <BarChart2 size={13} style={{ color: 'var(--accent-sky)' }} />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Exam Date Overrides</p>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Manually pin exam dates per course</p>
+                    <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Exam Date Overrides</p>
+                    <p className="text-xs" style={{ color: 'var(--muted-foreground)' }}>Manually pin exam dates per course</p>
                   </div>
                 </div>
                 <div className="px-6 py-5 flex flex-col gap-4">
@@ -355,27 +366,27 @@ const [settings, setSettings] = useState<StudySettingsState>({
                     <ul className="flex flex-col gap-2">
                       {settings.examDateOverrides.map((o, i) => (
                         <li key={i} className="flex items-center gap-3 rounded-lg px-4 py-3"
-                          style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                          style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
                           <span className="text-xs font-bold px-2.5 py-1 rounded-md"
-                            style={{ background: 'rgba(251,191,36,0.12)', color: '#FBBF24', border: '1px solid rgba(251,191,36,0.2)' }}>
+                            style={{ background: 'var(--muted)', color: 'var(--accent-sky)', border: '1px solid var(--border)' }}>
                             {o.courseCode}
                           </span>
-                          <span className="flex-1 text-sm" style={{ color: 'var(--text-primary)' }}>
+                          <span className="flex-1 text-sm" style={{ color: 'var(--foreground)' }}>
                             {new Date(o.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
                           </span>
                           <button onClick={() => setSettings((s) => ({ ...s, examDateOverrides: s.examDateOverrides.filter((_, idx) => idx !== i) }))}
                             className="p-1.5 rounded-lg transition-all hover:opacity-80"
-                            style={{ color: 'var(--text-muted)', background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.15)' }}>
+                            style={{ color: 'var(--muted-foreground)', background: 'var(--muted)', border: '1px solid var(--border)' }}>
                             <Trash2 size={12} />
                           </button>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <p className="text-sm py-1" style={{ color: 'var(--text-muted)' }}>No overrides set — add one below.</p>
+                    <p className="text-sm py-1" style={{ color: 'var(--muted-foreground)' }}>No overrides set — add one below.</p>
                   )}
 
-                  <div style={{ borderTop: '1px solid var(--border-subtle)' }} />
+                  <div style={{ borderTop: '1px solid var(--border)' }} />
 
                   <div className="grid grid-cols-2 gap-3">
                     <FieldInput label="Course code" type="text"
@@ -387,18 +398,18 @@ const [settings, setSettings] = useState<StudySettingsState>({
                   </div>
                   <button onClick={addExamOverride} disabled={!newOverride.courseCode || !newOverride.date}
                     className="flex items-center justify-center gap-2 w-full rounded-lg px-4 py-2.5 text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-40"
-                    style={{ background: 'linear-gradient(135deg,#FBBF24,#F97316)', color: '#0F172A' }}>
+                    style={{ background: 'linear-gradient(135deg,var(--accent-sky),#F97316)', color: '#0F172A' }}>
                     <Plus size={14} /> Add Override
                   </button>
 
                   {ctx?.courses && ctx.courses.length > 0 && (
                     <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>Quick-fill</p>
+                      <p className="text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: 'var(--muted-foreground)' }}>Quick-fill</p>
                       <div className="flex flex-wrap gap-1.5">
                         {ctx.courses.map((c) => (
                           <button key={c.code} onClick={() => setNewOverride((n) => ({ ...n, courseCode: c.code }))}
                             className="text-xs font-semibold px-3 py-1 rounded-full transition-all hover:opacity-80"
-                            style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-mid)', color: 'var(--text-secondary)' }}>
+                            style={{ background: 'var(--muted)', border: '1px solid var(--border)', color: 'var(--muted-foreground)' }}>
                             {c.code}
                           </button>
                         ))}
@@ -413,62 +424,101 @@ const [settings, setSettings] = useState<StudySettingsState>({
             <div className="flex flex-col gap-6">
 
               {/* Card 4: Integrations & automation moved to dedicated pages */}
-              <div className="rounded-xl overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-                <div className="flex items-center gap-3 px-6 py-4" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(34,211,238,0.15)', border: '1px solid rgba(34,211,238,0.25)' }}>
-                    <Zap size={13} style={{ color: '#22D3EE' }} />
+              <div className="rounded-xl overflow-hidden" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+                <div className="flex items-center gap-3 px-6 py-4" style={{ borderBottom: '1px solid var(--border)', background: 'var(--muted)' }}>
+                  <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'var(--border)', border: '1px solid var(--border)' }}>
+                    <Zap size={13} style={{ color: 'var(--accent-sky)' }} />
                   </div>
                   <div>
-                    <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Integrations & automation</p>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Email briefings + Google Calendar live together now</p>
+                    <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Integrations & automation</p>
+                    <p className="text-xs" style={{ color: 'var(--muted-foreground)' }}>Email briefings + Google Calendar live together now</p>
                   </div>
                 </div>
                 <div className="px-6 py-5 flex flex-col gap-3">
                   <div className="flex items-center gap-3 rounded-xl px-4 py-3"
-                    style={{ background: googleConnected ? 'rgba(52,211,153,0.07)' : 'var(--bg-elevated)', border: `1px solid ${googleConnected ? 'rgba(52,211,153,0.2)' : 'var(--border-subtle)'}` }}>
-                    <CheckCircle size={15} style={{ color: googleConnected ? '#34D399' : 'var(--text-muted)' }} className="shrink-0" />
-                    <p className="text-xs flex-1" style={{ color: googleConnected ? '#6EE7B7' : 'var(--text-muted)' }}>
+                    style={{ background: googleConnected ? 'var(--muted)' : 'var(--muted)', border: `1px solid ${googleConnected ? 'var(--border)' : 'var(--border)'}` }}>
+                    <CheckCircle size={15} style={{ color: googleConnected ? 'var(--accent-sky)' : 'var(--muted-foreground)' }} className="shrink-0" />
+                    <p className="text-xs flex-1" style={{ color: googleConnected ? 'var(--accent-sky)' : 'var(--muted-foreground)' }}>
                       {googleConnected ? 'Google connected' : 'Google not connected yet'}
                     </p>
                   </div>
+                  {/* Briefing recipient. Without this the send fails with
+                      "No email address available" and there was previously no
+                      way to set it anywhere in the UI. */}
+                  <FieldInput
+                    label="Briefing email address"
+                    type="email"
+                    placeholder={ctx?.student?.email || 'you@example.com'}
+                    value={settingsLoading ? '' : settings.morningEmailAddress}
+                    disabled={settingsLoading}
+                    onChange={(e) => setSettings((s) => ({ ...s, morningEmailAddress: e.target.value }))}
+                    hint={
+                      ctx?.student?.email
+                        ? `Where briefings are sent. Leave blank to use your account email (${ctx.student.email}).`
+                        : 'Where briefings and test runs are sent.'
+                    }
+                  />
+
+                  {/* Real toggles. The "Email on / Calendar on" chips lower down
+                      are status only — without these there was no way to enable
+                      the daily briefing from this page. */}
+                  <ToggleRow
+                    label="Daily email briefing"
+                    hint="Send the briefing automatically at your chosen time."
+                    checked={settings.morningEmailEnabled}
+                    disabled={settingsLoading}
+                    onChange={(v) => setSettings((s) => ({ ...s, morningEmailEnabled: v }))}
+                  />
+                  <ToggleRow
+                    label="Auto-push study plan to Calendar"
+                    hint={
+                      googleConnected
+                        ? 'Add each day’s study blocks to Google Calendar.'
+                        : 'Connect Google first — see Email & Calendar integrations below.'
+                    }
+                    checked={googleConnected && settings.calendarAutoPushEnabled}
+                    disabled={settingsLoading || !googleConnected}
+                    onChange={(v) => setSettings((s) => ({ ...s, calendarAutoPushEnabled: v }))}
+                  />
+
                   <a href="/framer-agent/calendar"
                     className="flex items-center gap-3 w-full rounded-xl px-4 py-3 text-sm font-medium transition-all hover:opacity-90"
-                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-mid)', color: 'var(--text-primary)' }}>
-                    <Mail size={15} style={{ color: '#22D3EE' }} className="shrink-0" />
+                    style={{ background: 'var(--muted)', border: '1px solid var(--border)', color: 'var(--foreground)' }}>
+                    <Mail size={15} style={{ color: 'var(--accent-sky)' }} className="shrink-0" />
                     <span className="flex-1 font-semibold">Email & Calendar integrations</span>
-                    <ChevronRight size={14} style={{ color: 'var(--text-muted)' }} />
+                    <ChevronRight size={14} style={{ color: 'var(--muted-foreground)' }} />
                   </a>
                   <a href="/framer-agent/workflows"
                     className="flex items-center gap-3 w-full rounded-xl px-4 py-3 text-sm font-medium transition-all hover:opacity-90"
-                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-mid)', color: 'var(--text-primary)' }}>
-                    <Zap size={15} style={{ color: 'var(--accent-violet)' }} className="shrink-0" />
+                    style={{ background: 'var(--muted)', border: '1px solid var(--border)', color: 'var(--foreground)' }}>
+                    <Zap size={15} style={{ color: 'var(--accent-sky)' }} className="shrink-0" />
                     <span className="flex-1 font-semibold">Workflow automation builder</span>
-                    <ChevronRight size={14} style={{ color: 'var(--text-muted)' }} />
+                    <ChevronRight size={14} style={{ color: 'var(--muted-foreground)' }} />
                   </a>
                 </div>
               </div>
 
               {/* Card: Appearance & agent status (moved here from the sidebar). */}
               <div className="rounded-xl px-6 py-5"
-                style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-                <p className="text-sm font-semibold mb-4" style={{ color: 'var(--text-primary)' }}>Appearance & status</p>
+                style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+                <p className="text-sm font-semibold mb-4" style={{ color: 'var(--foreground)' }}>Appearance & status</p>
 
                 {/* Dark mode toggle */}
                 <button onClick={toggle}
                   className="w-full flex items-center justify-between px-4 py-3 rounded-xl mb-4 transition-all hover:opacity-90"
-                  style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                  style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
                   <span className="flex items-center gap-2.5">
-                    {dark ? <Sun size={15} style={{ color: '#FBBF24' }} /> : <Moon size={15} style={{ color: '#A78BFA' }} />}
-                    <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>{dark ? 'Light mode' : 'Dark mode'}</span>
+                    {dark ? <Sun size={15} style={{ color: 'var(--accent-sky)' }} /> : <Moon size={15} style={{ color: 'var(--accent-sky)' }} />}
+                    <span className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>{dark ? 'Light mode' : 'Dark mode'}</span>
                   </span>
-                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{dark ? 'On' : 'Off'}</span>
+                  <span className="text-[11px]" style={{ color: 'var(--muted-foreground)' }}>{dark ? 'On' : 'Off'}</span>
                 </button>
 
                 {/* Agent status — reflects what's actually enabled. */}
-                <div className="rounded-xl p-3.5" style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                <div className="rounded-xl p-3.5" style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
                   <div className="flex items-center gap-2 mb-2.5">
-                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: '#10B981', animation: 'pulse-slow 2s ease-in-out infinite' }} />
-                    <p className="text-[11px] font-semibold" style={{ color: 'var(--text-secondary)' }}>Agent online</p>
+                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: 'var(--accent-sky)', animation: 'pulse-slow 2s ease-in-out infinite' }} />
+                    <p className="text-[11px] font-semibold" style={{ color: 'var(--muted-foreground)' }}>Agent online</p>
                   </div>
                   <div className="flex gap-1.5 flex-wrap">
                     {[
@@ -478,9 +528,9 @@ const [settings, setSettings] = useState<StudySettingsState>({
                       <span key={s.label}
                         className="text-[10px] font-semibold px-2 py-0.5 rounded-md"
                         style={{
-                          background: s.on ? 'rgba(52,211,153,0.1)' : 'rgba(148,163,184,0.08)',
-                          border: `1px solid ${s.on ? 'rgba(52,211,153,0.22)' : 'var(--border-subtle)'}`,
-                          color: s.on ? '#34D399' : 'var(--text-muted)',
+                          background: s.on ? 'var(--muted)' : 'var(--muted)',
+                          border: `1px solid ${s.on ? 'var(--border)' : 'var(--border)'}`,
+                          color: s.on ? 'var(--accent-sky)' : 'var(--muted-foreground)',
                         }}>
                         {s.label} {s.on ? 'on' : 'off'}
                       </span>
@@ -491,23 +541,31 @@ const [settings, setSettings] = useState<StudySettingsState>({
 
               {/* Card 6: Push Notifications (compact info card) */}
               <div className="rounded-xl px-6 py-4 flex items-center gap-4"
-                style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
+                style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
                 <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                  style={{ background: 'rgba(167,139,250,0.12)', border: '1px solid rgba(167,139,250,0.2)' }}>
-                  <Bell size={15} style={{ color: '#A78BFA' }} />
+                  style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
+                  <Bell size={15} style={{ color: 'var(--accent-sky)' }} />
                 </div>
                 <div className="flex-1">
-                  <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Push Notifications</p>
-                  <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Available when Framer is installed as a PWA</p>
+                  <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Push Notifications</p>
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--muted-foreground)' }}>Available when Framer is installed as a PWA</p>
                 </div>
-                <Zap size={14} style={{ color: '#A78BFA' }} className="shrink-0 opacity-50" />
+                <Zap size={14} style={{ color: 'var(--accent-sky)' }} className="shrink-0 opacity-50" />
               </div>
 
               {/* Save button */}
               <button onClick={saveSettings} disabled={saving}
                 className="flex items-center justify-center gap-2 w-full rounded-xl px-5 py-4 text-sm font-bold transition-all hover:opacity-90 disabled:opacity-60"
-                style={{ background: 'linear-gradient(135deg,#7C5CFC,#4F8EF7)', color: '#fff', boxShadow: '0 4px 24px rgba(124,92,252,0.3)' }}>
-                {saved
+                style={{
+                  background: saveError
+                    ? 'linear-gradient(135deg,var(--accent-sky),var(--accent-sky))'
+                    : 'linear-gradient(135deg,var(--accent-sky),var(--accent-sky))',
+                  color: '#fff',
+                  boxShadow: saveError ? '0 4px 24px var(--border)' : '0 4px 24px var(--border)',
+                }}>
+                {saveError
+                  ? <><AlertTriangle size={16} /> Couldn&apos;t save — try again</>
+                  : saved
                   ? <><CheckCircle size={16} /> Saved!</>
                   : saving ? <><Loader2 size={16} className="animate-spin" /> Saving…</>
                   : <><Save size={16} /> Save settings</>}

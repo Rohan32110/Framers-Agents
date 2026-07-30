@@ -81,7 +81,7 @@ function Nav() {
             style={{ color: 'rgba(255,255,255,0.8)' }}>
             Log in
           </Link>
-          <Link href="/signup" className="text-[13px] font-semibold px-4 py-1.5 rounded-lg transition-all hover:opacity-90"
+          <Link href="/login" className="text-[13px] font-semibold px-4 py-1.5 rounded-lg transition-all hover:opacity-90"
             style={{ background: 'linear-gradient(135deg,#4F8EF7,#38BDF8)', color: '#06121F' }}>
             Get started
           </Link>
@@ -96,17 +96,7 @@ function Nav() {
 function Hero({ checking }: { checking: boolean }) {
   return (
     <section className="relative max-w-6xl mx-auto px-5 md:px-8 pt-20 md:pt-28 pb-16 text-center">
-      {/* Status pill */}
-      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full mb-7"
-        style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
-        <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full rounded-full animate-ping" style={{ background: '#34D399', opacity: 0.6 }} />
-          <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: '#10B981' }} />
-        </span>
-        <span className="text-[12px] font-medium" style={{ color: 'rgba(255,255,255,0.7)' }}>
-          Your agent is online and watching your semester
-        </span>
-      </div>
+    
 
       <h1 className="text-4xl md:text-6xl font-semibold leading-[1.05] tracking-tight max-w-4xl mx-auto"
         style={{ fontFamily: 'var(--font-display, system-ui)', letterSpacing: '-0.03em' }}>
@@ -123,9 +113,9 @@ function Hero({ checking }: { checking: boolean }) {
       </p>
 
       <div className="mt-9 flex flex-col sm:flex-row items-center justify-center gap-3">
-        <Link href="/signup" className="w-full sm:w-auto text-sm font-semibold px-6 py-3 rounded-xl transition-all hover:opacity-90"
+        <Link href="/login" className="w-full sm:w-auto text-sm font-semibold px-6 py-3 rounded-xl transition-all hover:opacity-90"
           style={{ background: 'linear-gradient(135deg,#4F8EF7,#38BDF8)', color: '#06121F' }}>
-          {checking ? 'Get started' : 'Start free — it knows your courses'}
+          {checking ? 'Get started' : 'Sign in — it knows your courses'}
         </Link>
         <a href="#how" className="w-full sm:w-auto text-sm font-medium px-6 py-3 rounded-xl transition-all hover:bg-white/5"
           style={{ border: '1px solid rgba(255,255,255,0.12)', color: 'rgba(255,255,255,0.85)' }}>
@@ -182,7 +172,7 @@ function LogoStrip() {
         Built on a multi-model agent core
       </p>
       <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-[13px] font-mono" style={{ color: 'rgba(255,255,255,0.45)' }}>
-        {['llama-3.3-70b', 'auto-fallback', 'tool-calling', 'reflection', 'autonomous cron'].map((t) => (
+        {['auto-fallback', 'tool-calling', 'reflection', 'autonomous cron'].map((t) => (
           <span key={t}>{t}</span>
         ))}
       </div>
@@ -291,12 +281,12 @@ function FinalCTA() {
         Stop managing your semester.
         <span className="block" style={{ color: 'rgba(255,255,255,0.5)' }}>Let the agent do it.</span>
       </h2>
-      <Link href="/signup" className="inline-block mt-9 text-sm font-semibold px-7 py-3.5 rounded-xl transition-all hover:opacity-90"
+      <Link href="/login" className="inline-block mt-9 text-sm font-semibold px-7 py-3.5 rounded-xl transition-all hover:opacity-90"
         style={{ background: 'linear-gradient(135deg,#4F8EF7,#38BDF8)', color: '#06121F' }}>
-        Get started free
+        Sign in to get started
       </Link>
       <p className="mt-4 text-[12.5px]" style={{ color: 'rgba(255,255,255,0.4)' }}>
-        Connects to your university account · No credit card
+        Use your existing FramedIt account.
       </p>
     </section>
   )
@@ -315,7 +305,7 @@ function Footer() {
         </div>
         <div className="flex items-center gap-6 text-[12.5px]" style={{ color: 'rgba(255,255,255,0.45)' }}>
           <Link href="/login" className="hover:text-white transition-colors">Log in</Link>
-          <Link href="/signup" className="hover:text-white transition-colors">Sign up</Link>
+          <a href="https://www.framedit.tech" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">Framedit</a>
         </div>
       </div>
     </footer>

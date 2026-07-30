@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button"
 function FramerLogo() {
   return (
     <svg width="20" height="20" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect width="32" height="32" rx="8" fill="#7C5CFC" />
+      <rect width="32" height="32" rx="8" fill="var(--accent-sky)" />
       <path d="M16 4L4 11L16 18L28 11Z" fill="white" />
       <path d="M4 21L16 28L28 21" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
       <path d="M4 16L16 23L28 16" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />

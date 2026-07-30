@@ -14,16 +14,17 @@ import { buildSevenDayPlan } from '@/lib/agent/scheduler'
 import { mergeExamOverrides, type ExamOverride } from '@/lib/agent/merge-context'
 import { daysUntilDate } from '@/lib/utils'
 import { useGoogleAuth } from '@/lib/google-auth'
-import Image from 'next/image'
+import { PageHero, StatPill } from '@/components/framer-agent/page-hero'
+import { useStudySettings } from '@/components/framer-agent/study-settings-provider'
 
 // ── Types & helpers ───────────────────────────────────────────────────────────
 
 function eventMeta(type: UpcomingEvent['eventType']) {
   switch (type) {
-    case 'exam':       return { label: 'Exam',       color: '#EF4444', calColor: '11', Icon: FlaskConical }
+    case 'exam':       return { label: 'Exam',       color: 'var(--accent-sky)', calColor: '11', Icon: FlaskConical }
     case 'ct':         return { label: 'Class Test',  color: '#F97316', calColor: '6',  Icon: FileText }
     case 'assignment': return { label: 'Assignment',  color: '#3B82F6', calColor: '9',  Icon: BookOpen }
-    default:           return { label: 'Holiday',     color: '#10B981', calColor: '2',  Icon: Calendar }
+    default:           return { label: 'Holiday',     color: 'var(--accent-sky)', calColor: '2',  Icon: Calendar }
   }
 }
 
@@ -69,26 +70,26 @@ function EntryRow({ entry, onToggle, pushed }: { entry: CalEntry; onToggle: (id:
   const { label, color, Icon } = eventMeta(entry.type)
   const date = new Date(entry.startTime)
   const isStudy = entry.id.startsWith('study-')
-  const rowColor = isStudy ? '#7C5CFC' : color
+  const rowColor = isStudy ? 'var(--accent-sky)' : color
 
   return (
     <div className={`flex items-center gap-3 px-4 py-3 border-b last:border-0 transition-all ${pushed ? 'opacity-40' : 'hover:bg-white/2'}`}
-      style={{ borderColor: 'var(--border-subtle)' }}>
+      style={{ borderColor: 'var(--border)' }}>
       <button onClick={() => !pushed && onToggle(entry.id)} disabled={pushed}
         className="w-4 h-4 rounded flex items-center justify-center shrink-0 transition-all"
-        style={{ background: entry.selected ? rowColor : 'transparent', border: `1.5px solid ${entry.selected ? rowColor : 'var(--border-mid)'}` }}>
+        style={{ background: entry.selected ? rowColor : 'transparent', border: `1.5px solid ${entry.selected ? rowColor : 'var(--border)'}` }}>
         {entry.selected && <CheckCircle2 size={9} color="white" />}
       </button>
 
       <div className="w-1.5 h-8 rounded-full shrink-0" style={{ background: rowColor }} />
 
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium truncate" style={{ color: 'var(--text-primary)' }}>{entry.summary}</p>
+        <p className="text-sm font-medium truncate" style={{ color: 'var(--foreground)' }}>{entry.summary}</p>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
-          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <span className="text-[11px]" style={{ color: 'var(--muted-foreground)' }}>
             {date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
           </span>
-          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <span className="text-[11px]" style={{ color: 'var(--muted-foreground)' }}>
             {date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
           </span>
           <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
@@ -135,15 +136,8 @@ export default function CalendarPage() {
   const [pushResult, setPushResult] = useState<{ created: number; failed: number; total: number } | null>(null)
   const [pushError, setPushError] = useState<string | null>(null)
   const [pushedIds, setPushedIds] = useState<Set<string>>(new Set())
-  const [calSettings, setCalSettings] = useState<CalSettings | null>(null)
-
-  useEffect(() => {
-    if (!accessToken) return
-    fetch('/api/study-settings', { headers: { Authorization: `Bearer ${accessToken}` } })
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => { if (data) setCalSettings({ studyHoursPerDay: data.studyHoursPerDay ?? 1.5, preferredStartTime: data.preferredStartTime ?? '09:00', examDateOverrides: data.examDateOverrides ?? [] }) })
-      .catch(() => {})
-  }, [accessToken])
+  // Shared with Settings — exam overrides and hours stay in sync automatically.
+  const { settings: calSettings } = useStudySettings()
 
   useEffect(() => {
     if (ctx) setEntries(buildCalendarEntries(ctx.upcomingEvents ?? [], ctx.courses ?? [], calSettings))
@@ -175,7 +169,7 @@ export default function CalendarPage() {
     finally { setPushing(false) }
   }
 
-  if (!mounted) return <div className="min-h-screen" style={{ background: 'var(--bg-base)' }} />
+  if (!mounted) return <div className="min-h-screen" style={{ background: 'var(--background)' }} />
 
   const selectedCount = entries.filter((e) => e.selected && !pushedIds.has(e.id)).length
   const examCount = entries.filter((e) => !e.id.startsWith('study-')).length
@@ -183,73 +177,36 @@ export default function CalendarPage() {
 
   return (
     <AppShell>
-      <div className="min-h-full flex flex-col">
+      {/* Same wrapper every other dashboard page uses — no max-w, so content
+          fills the width instead of hugging the left edge. */}
+      <div className="p-5 md:p-8 flex flex-col gap-6 pb-28 md:pb-10">
 
-        {/* ── Header ──────────────────────────────────────────────────── */}
-        <div className="page-hero relative overflow-hidden px-5 py-6 md:px-8 md:py-7 shrink-0"
-          style={{ background: 'linear-gradient(135deg, #071A12 0%, #0B2018 50%, #071A12 100%)', borderBottom: '1px solid rgba(52,211,153,0.15)', border: '1px solid rgba(52,211,153,0.18)' }}>
-          {/* Glows */}
-          <div className="pointer-events-none absolute -top-10 right-0 w-64 h-64 rounded-full opacity-25"
-            style={{ background: 'radial-gradient(circle, rgba(52,211,153,0.5) 0%, transparent 70%)', filter: 'blur(40px)' }} />
-          <div className="pointer-events-none absolute -bottom-8 left-1/4 w-48 h-48 rounded-full opacity-10"
-            style={{ background: 'radial-gradient(circle, rgba(6,182,212,0.6) 0%, transparent 70%)', filter: 'blur(30px)' }} />
-          {/* Dot grid */}
-          <div className="pointer-events-none absolute inset-0"
-            style={{ backgroundImage: 'radial-gradient(circle, rgba(255,255,255,0.06) 1px, transparent 1px)', backgroundSize: '22px 22px' }} />
-          {/* Shimmer */}
-          <div className="pointer-events-none absolute inset-0 rounded-sm"
-            style={{ background: 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.03) 50%, transparent 100%)', animation: 'shimmer-slide 4s ease-in-out infinite' }} />
+        <PageHero
+          eyebrow="Integrations"
+          title="Google Integrations"
+          description="Push your 7-day study plan and exam dates straight to Google Calendar. Connect once and Framer handles the rest."
+          stats={
+            <>
+              <StatPill label="Google" value={token ? 'Connected' : 'Disconnected'} />
+              <StatPill label="Events" value={entries.length} />
+              <StatPill label="Exams" value={examCount} />
+              <StatPill label="Study blocks" value={studyCount} />
+            </>
+          }
+        />
 
-          <div className="relative flex items-center gap-5">
-            <div className="flex-1">
-              <p className="hero-eyebrow text-[10px] font-bold uppercase tracking-[0.16em] mb-2" style={{ color: '#6EE7B7' }}>Integrations</p>
-              <h1 className="text-2xl md:text-3xl font-bold leading-tight mb-1.5"
-                style={{ color: '#FFFFFF', fontFamily: 'var(--font-display)', letterSpacing: '-0.025em', textShadow: '0 2px 12px rgba(0,0,0,0.4)' }}>
-                Google Integrations
-              </h1>
-              <p className="text-sm max-w-lg leading-relaxed" style={{ color: 'rgba(255,255,255,0.55)' }}>
-                Push your 7-day study plan and exam dates straight to Google Calendar. Connect once and Framer handles the rest.
-              </p>
-              <div className="flex flex-wrap gap-2 mt-4">
-                {[
-                  { label: 'Google', value: token ? 'Connected' : 'Disconnected', color: token ? '#34D399' : '#F87171' },
-                  { label: 'Events', value: String(entries.length), color: '#67E8F9' },
-                  { label: 'Exams', value: String(examCount), color: '#F87171' },
-                  { label: 'Study blocks', value: String(studyCount), color: '#A78BFA' },
-                ].map((s) => (
-                  <div key={s.label} className="stat-pill flex flex-col items-center gap-0.5 px-3.5 py-2 rounded-xl"
-                    style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(8px)' }}>
-                    <span className="text-base font-bold leading-none" style={{ color: s.color, fontFamily: 'var(--font-display)' }}>{s.value}</span>
-                    <span className="text-[9px] font-bold uppercase tracking-[0.12em]" style={{ color: 'rgba(255,255,255,0.40)' }}>{s.label}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="hidden md:flex shrink-0 items-center justify-center self-center" style={{ marginRight: '-8px' }}>
-              <div className="relative">
-                <div className="absolute inset-0 rounded-full"
-                  style={{ background: 'radial-gradient(circle, rgba(52,211,153,0.4) 0%, transparent 70%)', filter: 'blur(20px)', transform: 'scale(1.4)' }} />
-                <Image src="/frameragent.png" alt="Framer" width={100} height={100}
-                  className="relative drop-shadow-2xl"
-                  style={{ filter: 'drop-shadow(0 0 20px rgba(52,211,153,0.4)) drop-shadow(0 4px 12px rgba(0,0,0,0.5))', animation: 'mascot-float 4s ease-in-out infinite' }} />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Body ────────────────────────────────────────────────────── */}
-        <div className="flex-1 px-5 py-6 md:px-8 md:py-8 pb-28 md:pb-10 max-w-4xl w-full flex flex-col gap-6">
+        <div className="flex flex-col gap-6">
 
           {/* Google connection card */}
-          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-            <div className="flex items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
-              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(52,211,153,0.12)', border: '1px solid rgba(52,211,153,0.2)' }}>
-                <Calendar size={13} style={{ color: '#34D399' }} />
+          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+            <div className="flex items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border)', background: 'var(--muted)' }}>
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
+                <Calendar size={13} style={{ color: 'var(--accent-sky)' }} />
               </div>
-              <p className="text-sm font-semibold flex-1" style={{ color: 'var(--text-primary)' }}>Google Account</p>
+              <p className="text-sm font-semibold flex-1" style={{ color: 'var(--foreground)' }}>Google Account</p>
               {token && (
                 <button onClick={disconnect} className="text-[11px] font-semibold px-2.5 py-1 rounded-lg transition-all hover:opacity-80"
-                  style={{ background: 'rgba(248,113,113,0.1)', color: '#F87171', border: '1px solid rgba(248,113,113,0.2)' }}>
+                  style={{ background: 'var(--muted)', color: 'var(--accent-sky)', border: '1px solid var(--border)' }}>
                   Disconnect
                 </button>
               )}
@@ -259,35 +216,35 @@ export default function CalendarPage() {
                 <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
                   <div className="flex items-center gap-3 flex-1">
                     <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                      style={{ background: 'rgba(52,211,153,0.1)', border: '1px solid rgba(52,211,153,0.2)' }}>
-                      <CheckCircle2 size={16} style={{ color: '#34D399' }} />
+                      style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
+                      <CheckCircle2 size={16} style={{ color: 'var(--accent-sky)' }} />
                     </div>
                     <div>
-                      <p className="text-sm font-semibold" style={{ color: '#6EE7B7' }}>Connected</p>
-                      <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>Framer can push events to your Google Calendar</p>
+                      <p className="text-sm font-semibold" style={{ color: 'var(--accent-sky)' }}>Connected</p>
+                      <p className="text-xs mt-0.5" style={{ color: 'var(--muted-foreground)' }}>Framer can push events to your Google Calendar</p>
                     </div>
                   </div>
                   <button onClick={connect} disabled={authLoading}
                     className="flex items-center gap-1.5 text-xs font-semibold px-3 py-2 rounded-xl transition-all hover:opacity-80 shrink-0"
-                    style={{ background: 'rgba(255,255,255,0.06)', color: 'var(--text-secondary)', border: '1px solid var(--border-mid)' }}>
+                    style={{ background: 'rgba(255,255,255,0.06)', color: 'var(--muted-foreground)', border: '1px solid var(--border)' }}>
                     <RefreshCw size={12} className={authLoading ? 'animate-spin' : ''} /> Re-authorize
                   </button>
                 </div>
               ) : (
                 <div className="flex flex-col gap-4">
                   <div className="flex items-start gap-3 rounded-xl px-4 py-3.5"
-                    style={{ background: 'rgba(79,142,247,0.06)', border: '1px solid rgba(79,142,247,0.15)' }}>
-                    <Zap size={15} style={{ color: '#4F8EF7' }} className="shrink-0 mt-0.5" />
+                    style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
+                    <Zap size={15} style={{ color: 'var(--accent-sky)' }} className="shrink-0 mt-0.5" />
                     <div>
-                      <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>Connect Google Calendar to push events</p>
-                      <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                      <p className="text-sm font-medium" style={{ color: 'var(--foreground)' }}>Connect Google Calendar to push events</p>
+                      <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--muted-foreground)' }}>
                         Framer will add your exam dates, class tests, and study blocks directly to your calendar with reminders.
                       </p>
                     </div>
                   </div>
                   <button onClick={connect} disabled={authLoading}
                     className="flex items-center gap-3 w-full rounded-xl px-4 py-3.5 text-sm font-medium transition-all hover:opacity-90"
-                    style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--text-primary)' }}>
+                    style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)', color: 'var(--foreground)' }}>
                     {authLoading
                       ? <div className="w-4 h-4 border border-white/20 border-t-white rounded-full animate-spin" />
                       : <svg width="18" height="18" viewBox="0 0 24 24" className="shrink-0">
@@ -297,7 +254,7 @@ export default function CalendarPage() {
                           <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
                         </svg>}
                     <span className="flex-1">{authLoading ? 'Opening Google sign-in…' : 'Connect Google Account'}</span>
-                    <ChevronRight size={14} style={{ color: 'var(--text-muted)' }} />
+                    <ChevronRight size={14} style={{ color: 'var(--muted-foreground)' }} />
                   </button>
                 </div>
               )}
@@ -305,28 +262,28 @@ export default function CalendarPage() {
           </div>
 
           {/* Push to calendar */}
-          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-            <div className="flex flex-wrap items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
-              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(124,92,252,0.12)', border: '1px solid rgba(124,92,252,0.2)' }}>
-                <Plus size={13} style={{ color: '#7C5CFC' }} />
+          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+            <div className="flex flex-wrap items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border)', background: 'var(--muted)' }}>
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
+                <Plus size={13} style={{ color: 'var(--accent-sky)' }} />
               </div>
-              <p className="text-sm font-semibold flex-1" style={{ color: 'var(--text-primary)' }}>Push to Google Calendar</p>
+              <p className="text-sm font-semibold flex-1" style={{ color: 'var(--foreground)' }}>Push to Google Calendar</p>
               <div className="flex items-center gap-2">
                 {entries.length > 0 && (
                   <>
                     <button onClick={() => setEntries((p) => p.map((e) => ({ ...e, selected: true })))}
-                      className="text-[11px] font-semibold px-2.5 py-1 rounded-lg" style={{ color: '#7C5CFC' }}>
+                      className="text-[11px] font-semibold px-2.5 py-1 rounded-lg" style={{ color: 'var(--accent-sky)' }}>
                       All
                     </button>
                     <button onClick={() => setEntries((p) => p.map((e) => ({ ...e, selected: false })))}
-                      className="text-[11px] font-semibold px-2.5 py-1 rounded-lg" style={{ color: 'var(--text-muted)' }}>
+                      className="text-[11px] font-semibold px-2.5 py-1 rounded-lg" style={{ color: 'var(--muted-foreground)' }}>
                       None
                     </button>
                   </>
                 )}
                 <button onClick={pushToCalendar} disabled={!token || pushing || selectedCount === 0}
                   className="flex items-center gap-2 text-xs font-bold px-3.5 py-2 rounded-xl transition-all hover:opacity-90 disabled:opacity-40"
-                  style={{ background: 'linear-gradient(135deg,#7C5CFC,#4F8EF7)', color: '#fff' }}>
+                  style={{ background: 'linear-gradient(135deg,var(--accent-sky),var(--accent-sky))', color: '#fff' }}>
                   {pushing
                     ? <><div className="w-3 h-3 border border-white/30 border-t-white rounded-full animate-spin" /> Adding…</>
                     : <><Plus size={13} /> Add {selectedCount} to Calendar</>}
@@ -337,24 +294,24 @@ export default function CalendarPage() {
             <div className="p-5 flex flex-col gap-3">
               {pushResult && (
                 <div className="flex items-center gap-3 rounded-xl px-4 py-3"
-                  style={{ background: 'rgba(52,211,153,0.07)', border: '1px solid rgba(52,211,153,0.18)' }}>
-                  <CheckCircle2 size={15} style={{ color: '#34D399' }} className="shrink-0" />
-                  <p className="text-sm font-medium" style={{ color: '#6EE7B7' }}>
+                  style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
+                  <CheckCircle2 size={15} style={{ color: 'var(--accent-sky)' }} className="shrink-0" />
+                  <p className="text-sm font-medium" style={{ color: 'var(--accent-sky)' }}>
                     {pushResult.created} of {pushResult.total} events added
-                    {pushResult.failed > 0 && <span style={{ color: '#F87171' }}> · {pushResult.failed} failed</span>}
+                    {pushResult.failed > 0 && <span style={{ color: 'var(--accent-sky)' }}> · {pushResult.failed} failed</span>}
                   </p>
                 </div>
               )}
               {pushError && (
                 <div className="flex items-start gap-3 rounded-xl px-4 py-3"
-                  style={{ background: 'rgba(248,113,113,0.07)', border: '1px solid rgba(248,113,113,0.18)' }}>
-                  <AlertCircle size={15} style={{ color: '#F87171' }} className="shrink-0 mt-0.5" />
+                  style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
+                  <AlertCircle size={15} style={{ color: 'var(--accent-sky)' }} className="shrink-0 mt-0.5" />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium" style={{ color: '#FCA5A5' }}>Push failed</p>
-                    <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{pushError}</p>
+                    <p className="text-sm font-medium" style={{ color: 'var(--accent-sky)' }}>Push failed</p>
+                    <p className="text-xs mt-0.5 leading-relaxed" style={{ color: 'var(--muted-foreground)' }}>{pushError}</p>
                   </div>
                   <button onClick={connect} className="text-xs font-semibold shrink-0 px-2.5 py-1 rounded-lg"
-                    style={{ background: 'rgba(248,113,113,0.1)', color: '#F87171', border: '1px solid rgba(248,113,113,0.2)' }}>
+                    style={{ background: 'var(--muted)', color: 'var(--accent-sky)', border: '1px solid var(--border)' }}>
                     Reconnect
                   </button>
                 </div>
@@ -367,17 +324,17 @@ export default function CalendarPage() {
               )}
               {error && !loading && (
                 <div className="flex flex-col items-center gap-3 py-8 text-center">
-                  <AlertCircle size={24} style={{ color: '#F87171' }} />
-                  <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>{error}</p>
-                  <button onClick={retry} className="text-sm font-semibold" style={{ color: '#7C5CFC' }}>Retry</button>
+                  <AlertCircle size={24} style={{ color: 'var(--accent-sky)' }} />
+                  <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>{error}</p>
+                  <button onClick={retry} className="text-sm font-semibold" style={{ color: 'var(--accent-sky)' }}>Retry</button>
                 </div>
               )}
 
               {ctx && !loading && entries.length > 0 && (
-                <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border-subtle)' }}>
-                  <div className="flex items-center gap-2 px-4 py-2.5" style={{ background: 'var(--bg-elevated)', borderBottom: '1px solid var(--border-subtle)' }}>
-                    <Clock size={12} style={{ color: 'var(--text-muted)' }} />
-                    <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                <div className="rounded-xl overflow-hidden" style={{ border: '1px solid var(--border)' }}>
+                  <div className="flex items-center gap-2 px-4 py-2.5" style={{ background: 'var(--muted)', borderBottom: '1px solid var(--border)' }}>
+                    <Clock size={12} style={{ color: 'var(--muted-foreground)' }} />
+                    <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: 'var(--muted-foreground)' }}>
                       {entries.length} events ready
                     </span>
                   </div>
@@ -390,7 +347,7 @@ export default function CalendarPage() {
               )}
 
               {!token && !loading && (
-                <p className="text-xs text-center py-4" style={{ color: 'var(--text-muted)' }}>
+                <p className="text-xs text-center py-4" style={{ color: 'var(--muted-foreground)' }}>
                   Connect your Google account above to enable calendar push.
                 </p>
               )}
@@ -398,65 +355,75 @@ export default function CalendarPage() {
           </div>
 
           {/* Google app connections */}
-          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-            <div className="flex items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
-              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(79,142,247,0.12)', border: '1px solid rgba(79,142,247,0.2)' }}>
-                <Zap size={13} style={{ color: '#4F8EF7' }} />
+          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+            <div className="flex items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border)', background: 'var(--muted)' }}>
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
+                <Zap size={13} style={{ color: 'var(--accent-sky)' }} />
               </div>
-              <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Google App Connections</p>
+              <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Google App Connections</p>
             </div>
             <div className="p-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {GOOGLE_APPS.map((app) => (
-                  <div key={app.name} className="rounded-xl p-3.5"
-                    style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)' }}>
+                {GOOGLE_APPS.map((app) => {
+                  // A live-but-not-yet-connected Google app is an actionable card:
+                  // clicking it launches the OAuth connect flow.
+                  const connectable = app.live && !token
+                  return (
+                  <button
+                    key={app.name}
+                    type="button"
+                    disabled={!connectable}
+                    onClick={connectable ? () => connect() : undefined}
+                    className="text-left rounded-xl p-3.5 transition-all enabled:hover:-translate-y-0.5 disabled:cursor-default"
+                    style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
                     <div className="flex items-start justify-between gap-2 mb-2">
                       <div className="flex items-center gap-2">
                         <div className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"
                           style={{ background: `${app.color}18` }}>
                           <app.icon size={13} style={{ color: app.color }} />
                         </div>
-                        <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>{app.name}</p>
+                        <p className="text-xs font-semibold" style={{ color: 'var(--foreground)' }}>{app.name}</p>
                       </div>
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0"
                         style={app.live && token
-                          ? { background: 'rgba(52,211,153,0.12)', color: '#34D399', border: '1px solid rgba(52,211,153,0.2)' }
+                          ? { background: 'var(--muted)', color: 'var(--accent-sky)', border: '1px solid var(--border)' }
                           : app.live
-                          ? { background: 'rgba(251,191,36,0.1)', color: '#FBBF24', border: '1px solid rgba(251,191,36,0.2)' }
-                          : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}>
+                          ? { background: 'var(--muted)', color: 'var(--accent-sky)', border: '1px solid var(--border)' }
+                          : { background: 'var(--card)', color: 'var(--muted-foreground)', border: '1px solid var(--border)' }}>
                         {app.live ? (token ? 'Active' : 'Connect') : 'Soon'}
                       </span>
                     </div>
-                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>{app.desc}</p>
-                  </div>
-                ))}
+                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted-foreground)' }}>{app.desc}</p>
+                  </button>
+                  )
+                })}
               </div>
             </div>
           </div>
 
           {/* Agentic capabilities */}
-          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-subtle)' }}>
-            <div className="flex items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border-subtle)', background: 'var(--bg-elevated)' }}>
-              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'rgba(34,211,238,0.12)', border: '1px solid rgba(34,211,238,0.2)' }}>
-                <Zap size={13} style={{ color: '#22D3EE' }} />
+          <div className="rounded-lg overflow-hidden" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
+            <div className="flex items-center gap-3 px-5 py-3.5" style={{ borderBottom: '1px solid var(--border)', background: 'var(--muted)' }}>
+              <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'var(--muted)', border: '1px solid var(--border)' }}>
+                <Zap size={13} style={{ color: 'var(--accent-sky)' }} />
               </div>
-              <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>Agentic Capabilities</p>
+              <p className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>Agentic Capabilities</p>
             </div>
             <div className="p-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {AGENTIC_FEATURES.map((item) => (
                   <div key={item.title} className="rounded-xl p-3.5"
-                    style={{ background: 'var(--bg-elevated)', border: `1px solid ${item.active ? 'rgba(52,211,153,0.15)' : 'var(--border-subtle)'}` }}>
+                    style={{ background: 'var(--muted)', border: `1px solid ${item.active ? 'var(--border)' : 'var(--border)'}` }}>
                     <div className="flex items-start justify-between gap-2 mb-1.5">
-                      <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>{item.title}</p>
+                      <p className="text-xs font-semibold" style={{ color: 'var(--foreground)' }}>{item.title}</p>
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0"
                         style={item.active
-                          ? { background: 'rgba(52,211,153,0.12)', color: '#34D399', border: '1px solid rgba(52,211,153,0.2)' }
-                          : { background: 'var(--bg-card)', color: 'var(--text-muted)', border: '1px solid var(--border-subtle)' }}>
+                          ? { background: 'var(--muted)', color: 'var(--accent-sky)', border: '1px solid var(--border)' }
+                          : { background: 'var(--card)', color: 'var(--muted-foreground)', border: '1px solid var(--border)' }}>
                         {item.active ? 'Active' : 'Roadmap'}
                       </span>
                     </div>
-                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>{item.desc}</p>
+                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--muted-foreground)' }}>{item.desc}</p>
                   </div>
                 ))}
               </div>

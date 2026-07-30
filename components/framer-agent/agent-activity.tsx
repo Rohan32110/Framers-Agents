@@ -39,17 +39,17 @@ const CONTEXT_CONFIG: Record<ActivityContext, { title: string; empty: string; ki
 }
 
 const KIND_COLOR: Record<string, string> = {
-  memory: '#A78BFA',
-  progress: '#34D399',
-  calendar: '#22D3EE',
-  exam: '#F87171',
-  reminder: '#FBBF24',
-  watchdog: '#A78BFA',
-  email: '#22D3EE',
-  sync: '#60A5FA',
-  reading: '#818CF8',
-  planning: '#C084FC',
-  generic: '#94A3B8',
+  memory: 'var(--accent-sky)',
+  progress: 'var(--accent-sky)',
+  calendar: 'var(--accent-sky)',
+  exam: 'var(--accent-sky)',
+  reminder: 'var(--accent-sky)',
+  watchdog: 'var(--accent-sky)',
+  email: 'var(--accent-sky)',
+  sync: 'var(--accent-sky)',
+  reading: 'var(--accent-sky)',
+  planning: 'var(--accent-sky)',
+  generic: 'var(--muted-foreground)',
 }
 
 function relativeTime(iso: string): string {
@@ -137,7 +137,9 @@ export function AgentActivity({
   }, [accessToken, liveWorking])
 
   const top = items[0]
-  const rest = items.slice(1, 4)
+  // Keep the full tail — the list scrolls, so history is browsable rather than
+  // truncated at three.
+  const rest = items.slice(1)
 
   // Typewrite only when the newest item actually changes. We track the target
   // in state (not a ref read during render, which violates React's rules and
@@ -157,28 +159,27 @@ export function AgentActivity({
 
   return (
     <div
-      className={`agent-activity relative overflow-hidden rounded-xl px-4 py-3.5 flex flex-col gap-2.5 ${className}`}
+      className={`agent-activity relative flex min-h-0 min-w-0 flex-col gap-2.5 overflow-hidden rounded-xl px-4 py-3.5 ${className}`}
       style={{
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border-subtle)',
-        minWidth: 0,
+        background: 'var(--card)',
+        border: '1px solid var(--border)',
       }}
     >
       {/* Header */}
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <span className="relative flex h-2 w-2 shrink-0">
           <span
             className="absolute inline-flex h-full w-full rounded-full"
             style={{
-              background: working ? '#34D399' : '#10B981',
+              background: working ? 'var(--accent-sky)' : 'var(--accent-sky)',
               animation: working ? 'radar-ping 1.4s ease-out infinite' : 'pulse-slow 2.4s ease-in-out infinite',
             }}
           />
-          <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: '#10B981' }} />
+          <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: 'var(--accent-sky)' }} />
         </span>
         <p
           className="text-[10px] font-bold uppercase tracking-[0.16em]"
-          style={{ color: 'var(--text-muted)' }}
+          style={{ color: 'var(--muted-foreground)' }}
         >
           {working ? 'Agent working' : cfg.title}
         </p>
@@ -189,10 +190,10 @@ export function AgentActivity({
         <div className="flex items-center gap-2 min-w-0">
           <span className="flex gap-0.5 shrink-0">
             {[0, 1, 2].map((i) => (
-              <span key={i} className="w-1 h-1 rounded-full animate-bounce" style={{ background: '#34D399', animationDelay: `${i * 0.15}s` }} />
+              <span key={i} className="w-1 h-1 rounded-full animate-bounce" style={{ background: 'var(--accent-sky)', animationDelay: `${i * 0.15}s` }} />
             ))}
           </span>
-          <p className="text-[12px] font-medium" style={{ color: '#34D399' }}>
+          <p className="text-[12px] font-medium" style={{ color: 'var(--accent-sky)' }}>
             On it — reading your request…
           </p>
         </div>
@@ -207,7 +208,7 @@ export function AgentActivity({
           />
           <p
             className="text-[13px] leading-snug font-medium min-w-0"
-            style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono, ui-monospace, monospace)' }}
+            style={{ color: 'var(--foreground)', fontFamily: 'var(--font-mono, ui-monospace, monospace)' }}
           >
             {topLabel}
             {working && (
@@ -215,31 +216,34 @@ export function AgentActivity({
                 ▍
               </span>
             )}
-            <span className="block text-[10px] font-normal mt-0.5" style={{ color: 'var(--text-muted)', fontFamily: 'inherit' }}>
+            <span className="block text-[10px] font-normal mt-0.5" style={{ color: 'var(--muted-foreground)', fontFamily: 'inherit' }}>
               {relativeTime(top.at)}
-              {top.status === 'error' && <span style={{ color: '#F87171' }}> · failed</span>}
+              {top.status === 'error' && <span style={{ color: 'var(--accent-sky)' }}> · failed</span>}
             </span>
           </p>
         </div>
       ) : (
-        <p className="text-[13px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+        <p className="text-[13px] leading-snug" style={{ color: 'var(--muted-foreground)' }}>
           {loaded ? cfg.empty : 'Loading agent activity…'}
         </p>
       )}
 
-      {/* Recent history (faded) */}
+      {/* Recent history — scrolls, so the full trail stays reachable. */}
       {rest.length > 0 && (
-        <ul className="flex flex-col gap-1 pt-1" style={{ borderTop: '1px solid var(--border-subtle)' }}>
+        <ul
+          className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pt-1"
+          style={{ borderTop: '1px solid var(--border)' }}
+        >
           {rest.map((it) => (
-            <li key={it.id} className="flex items-center gap-2 min-w-0">
+            <li key={it.id} className="flex min-w-0 items-center gap-2">
               <span
-                className="h-1 w-1 rounded-full shrink-0"
+                className="h-1 w-1 shrink-0 rounded-full"
                 style={{ background: KIND_COLOR[it.kind] ?? KIND_COLOR.generic, opacity: 0.7 }}
               />
-              <span className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
+              <span className="truncate text-[11px]" style={{ color: 'var(--muted-foreground)' }}>
                 {it.label}
               </span>
-              <span className="text-[10px] shrink-0 ml-auto" style={{ color: 'var(--text-muted)' }}>
+              <span className="ml-auto shrink-0 text-[10px]" style={{ color: 'var(--muted-foreground)' }}>
                 {relativeTime(it.at)}
               </span>
             </li>

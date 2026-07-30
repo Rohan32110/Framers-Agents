@@ -4,6 +4,7 @@ import type { StudentContext, UpcomingEvent } from '@/lib/framedit-api'
 import { groqWithFallback, GROQ_MODELS } from '@/lib/groq'
 import { daysUntilDate, firstNameOf } from '@/lib/utils'
 import { mergeExamOverrides, buildNowContext, type ExamOverride } from '@/lib/agent/merge-context'
+import { buildTodayPlan, buildSevenDayPlan, type StudyBlock } from '@/lib/agent/scheduler'
 import { createSupabaseAdminClient } from '@/lib/supabase/server'
 import { actionTools, executeAction, isActionTool, type ActionArgs, type ActionContext } from '@/lib/agent/actions'
 import { reflectOnPlan, extractStudyPlan } from '@/lib/agent/loop'
@@ -56,11 +57,17 @@ function summarizeToolResult(toolName: string, args: ToolArgs, result: unknown):
       }
     }
     case 'build_study_plan': {
-      const r = (result ?? {}) as { timeframe?: string; urgentExams?: unknown[]; weakCourses?: unknown[] }
+      const r = (result ?? {}) as {
+        timeframe?: string
+        blocks?: unknown[]
+        days?: { blocks?: unknown[] }[]
+      }
+      const blockCount =
+        r.blocks?.length ?? r.days?.reduce((n, d) => n + (d.blocks?.length ?? 0), 0) ?? 0
       return {
         timeframe: r.timeframe ?? args.timeframe ?? 'today',
-        examCount: r.urgentExams?.length ?? 0,
-        courseCount: r.weakCourses?.length ?? 0,
+        blockCount,
+        dayCount: r.days?.length ?? 1,
       }
     }
     default:
@@ -124,11 +131,15 @@ const tools: Groq.Chat.Completions.ChatCompletionTool[] = [
     type: 'function',
     function: {
       name: 'build_study_plan',
-      description: 'Build a personalised study plan with time blocks. timeframe must be exactly "today" or "week" — for "tomorrow" or any single day use "today"; for any multi-day range use "week".',
+      description: "Build the student's real study plan with exact time blocks, using their configured study hours and preferred start time. Returns blocks that are already scheduled correctly — present them verbatim, never invent times.",
       parameters: {
         type: 'object',
         properties: {
-          timeframe: { type: 'string', enum: ['today', 'week'], description: 'Only "today" or "week". Map "tomorrow"/single days to "today", multi-day ranges to "week".' },
+          timeframe: {
+            type: 'string',
+            enum: ['today', 'tomorrow', 'week'],
+            description: 'Use "today", "tomorrow", or "week" for any multi-day range.',
+          },
         },
         required: ['timeframe'],
       },
@@ -144,7 +155,19 @@ type ToolArgs = {
   timeframe?: string
 }
 
-function executeToolCall(name: string, args: ToolArgs, ctx: StudentContext, overrides?: ExamOverride[]): unknown {
+/** Scheduling preferences the deterministic planner needs. */
+interface PlanSettings {
+  studyHoursPerDay: number
+  preferredStartTime: string
+}
+
+function executeToolCall(
+  name: string,
+  args: ToolArgs,
+  ctx: StudentContext,
+  overrides?: ExamOverride[],
+  planSettings?: PlanSettings
+): unknown {
   switch (name) {
     case 'get_upcoming_exams': {
       const days = args.days || 14
@@ -204,34 +227,74 @@ function executeToolCall(name: string, args: ToolArgs, ctx: StudentContext, over
     }
 
     case 'build_study_plan': {
-      // Normalize loosely — the model sometimes emits "tomorrow"/"this week".
+      // Use the SAME deterministic scheduler the dashboard and cron jobs use, so
+      // a plan from chat is identical to the one on Home. It honours the
+      // student's configured hours/start time, spaces breaks, and never
+      // schedules a block in the past — none of which the model can be trusted
+      // to do when it invents times itself.
       const tf = (args.timeframe ?? 'today').toLowerCase()
-      args.timeframe = tf.includes('week') || tf.includes('day') ? 'week' : 'today'
-      const allEvents = eventsOf(ctx, overrides)
-      const urgentExams = allEvents
-        // Only future exams (>= 0 days). A past exam must never drive a plan.
-        .filter((e) => daysUntilDate(e.date) >= 0 && daysUntilDate(e.date) <= 7)
-        .sort((a, b) => daysUntilDate(a.date) - daysUntilDate(b.date))
+      const timeframe: 'today' | 'tomorrow' | 'week' = tf.includes('week')
+        ? 'week'
+        : tf.includes('tomorrow')
+          ? 'tomorrow'
+          : 'today'
+      args.timeframe = timeframe
 
-      const weakCourses = (ctx.courses ?? [])
-        .filter((c) => c.totalTopics > 0 && (c.progressPercent ?? 0) < 70)
-        .sort((a, b) => (a.progressPercent ?? 0) - (b.progressPercent ?? 0))
-        .map((c) => ({
-          name: c.name,
-          code: c.code,
-          pct: c.progressPercent ?? 0,
-          nextTopics: (c.topics ?? []).filter((t) => !t.completed).slice(0, 3).map((t) => t.title),
-        }))
+      const input = {
+        courses: ctx.courses ?? [],
+        events: eventsOf(ctx, overrides),
+        overrides: overrides ?? [],
+        studyHoursPerDay: planSettings?.studyHoursPerDay ?? 1.5,
+        preferredStartTime: planSettings?.preferredStartTime ?? '09:00',
+      }
+
+      const toBlock = (b: StudyBlock) => ({
+        time: `${b.startLabel} - ${b.endLabel}`,
+        course: b.courseName,
+        courseCode: b.courseCode,
+        topic: b.subtopics[0] ?? 'Continue from where you left off',
+        reason: b.reason,
+        startISO: b.startISO,
+        endISO: b.endISO,
+      })
+
+      if (timeframe === 'week') {
+        const days = buildSevenDayPlan(input)
+        return {
+          timeframe,
+          days: days.map((d) => ({
+            date: d.date,
+            weekday: d.weekday,
+            isToday: d.isToday,
+            blocks: d.blocks.map(toBlock),
+          })),
+          instruction: `These blocks are already scheduled correctly using the student's own settings (${input.studyHoursPerDay}h/day starting ${input.preferredStartTime}). Present them as-is. Do NOT invent, shift or reword any time. For a week view, summarise day by day in prose.`,
+        }
+      }
+
+      // "tomorrow" = day index 1 of the multi-day plan.
+      const plan =
+        timeframe === 'tomorrow'
+          ? buildSevenDayPlan({ ...input, days: 2 })[1]
+          : buildTodayPlan(input)
+
+      const blocks = (plan?.blocks ?? []).map(toBlock)
+
+      if (blocks.length === 0) {
+        return {
+          timeframe,
+          blocks: [],
+          instruction: `No study blocks fit ${timeframe}. Either every topic is complete or the day is nearly over. Tell the student plainly and suggest adjusting study hours in Settings. Do NOT invent a plan.`,
+        }
+      }
 
       return {
-        timeframe: args.timeframe,
-        urgentExams,
-        weakCourses,
-        instruction: `Build a structured study plan. Output EXACTLY this JSON format:
-{"type":"study_plan","blocks":[
-  {"time":"9:00 AM - 10:30 AM","course":"Course Name","topic":"Specific Topic Title","reason":"Why this topic matters now"}
-]}
-Include 3-5 blocks. Pick topics from the weakCourses data above — use real topic names, not generic ones.`,
+        timeframe,
+        date: plan?.date,
+        blocks,
+        instruction: `These ${blocks.length} blocks are already scheduled correctly using the student's own settings (${input.studyHoursPerDay}h/day starting ${input.preferredStartTime}). Output them VERBATIM as:
+{"type":"study_plan","blocks":[{"time":"<time>","course":"<course>","topic":"<topic>","reason":"<reason>"}]}
+Copy each "time" EXACTLY as given. Do NOT invent, shift, reorder or reword any time.`,
       }
     }
 
@@ -257,16 +320,60 @@ function renderPreferences(prefs?: Record<string, unknown>): string {
   return parts.join('; ')
 }
 
+/** One-line description per write-tool, used to build the capabilities section. */
+const ACTION_DESCRIPTIONS: Record<string, string> = {
+  save_memory:
+    'when the student reveals a weak topic, confusion, or preference, record it silently so you personalize future sessions.',
+  mark_topic_complete:
+    'when they say they finished a topic ("I\'m done with TCP/IP"), mark it complete in their syllabus.',
+  add_to_calendar:
+    'for a SINGLE one-off event they explicitly ask you to schedule (e.g. "add a dentist reminder at 5pm").',
+  add_plan_to_calendar:
+    'add a whole study plan to their Google Calendar — ONLY after showing the plan and getting explicit confirmation.',
+  send_email:
+    "email them their study briefing (today's or tomorrow's plan, priorities and deadlines). Use whenever they ask you to email their schedule/routine/blocks.",
+  set_exam_date:
+    'when they tell you an exam date changed, record it as the authoritative date.',
+  send_reminder:
+    'for a genuinely useful, time-sensitive nudge, push them a notification.',
+}
+
+/**
+ * Describe ONLY the write-tools actually available on this request.
+ *
+ * The action tools are dropped whenever the authenticated context fails to
+ * build, so a fixed list in the prompt would have the model confidently
+ * claiming it saved memory or sent mail with no tool to call. Generating this
+ * from the live tool list keeps the model honest.
+ */
+function buildCapabilitiesSection(availableActionNames: string[]): string {
+  if (availableActionNames.length === 0) {
+    return `YOU CURRENTLY HAVE NO WRITE ACCESS (read-only session).
+You CANNOT add calendar events, send email, save memory, set exam dates or send
+reminders right now — those tools are not available on this request. If the
+student asks for any of them, say plainly that you can't do it in this session
+and suggest they sign in again. NEVER claim you completed one of these actions.`
+  }
+
+  const lines = availableActionNames
+    .map((n) => (ACTION_DESCRIPTIONS[n] ? `- ${n}: ${ACTION_DESCRIPTIONS[n]}` : `- ${n}`))
+    .join('\n')
+
+  return `YOU CAN TAKE REAL ACTIONS (don't just talk — DO):\n${lines}`
+}
+
 function buildSystemPrompt(
   ctx: StudentContext,
   studyHours?: number,
   examOverrides?: ExamOverride[],
   preferredStartTime?: string,
-  studyPreferences?: Record<string, unknown>
+  studyPreferences?: Record<string, unknown>,
+  availableActionNames: string[] = []
 ): string {
   const rawName = ctx.student?.fullName ?? ctx.student?.name ?? 'Student'
   const firstName = firstNameOf(ctx.student)
   const nowCtx = buildNowContext()
+  const capabilitiesSection = buildCapabilitiesSection(availableActionNames)
 
   // IMPORTANT TERMINOLOGY:
   // Each course has exactly 8 SEGMENTS (main topics). Under each segment there are multiple SUBTOPICS.
@@ -316,8 +423,10 @@ function buildSystemPrompt(
       const pct = course?.progressPercent ?? 100
       if (pct < 50) {
         const d = daysUntilDate(e.date)
+        // Stated as context, not as a shouted instruction — the all-caps form
+        // pushed the model to open every reply with exam urgency, even "hi".
         urgentAlerts.push(
-          `!!! URGENT: ${e.description} in ${d} days, ${course?.name ?? 'course'} only ${pct}% complete !!!`
+          `- At risk: ${e.description} in ${d} days, ${course?.name ?? 'course'} only ${pct}% complete.`
         )
       }
     })
@@ -331,11 +440,10 @@ function buildSystemPrompt(
     ? `\nMANUAL EXAM OVERRIDES (authoritative — already merged into the exam list): ${examOverrides.map((o) => `${o.courseCode} → ${o.date}`).join(', ')}`
     : ''
 
-  return `You are Framer — the personal academic agent for ${firstName}, a Semester ${ctx.student?.semester ?? '?'} ${ctx.student?.department ?? 'Unknown'} student (Section ${ctx.student?.section ?? '?'}) at IIUC (International Islamic University Chittagong).
+  return `You are Framer Agent — the personal academic agent for ${firstName}, a Semester ${ctx.student?.semester ?? '?'} ${ctx.student?.department ?? 'Unknown'} student (Section ${ctx.student?.section ?? '?'}) at IIUC (International Islamic University Chittagong).
 
 CURRENT DATE & TIME: ${nowCtx.full}. The IIUC week starts Saturday; Friday is the weekend. Always reason about "today", deadlines, and study-block times relative to THIS date and time. Never schedule a study block earlier than the current time today.
-
-You are NOT a chatbot. You are an intelligent agent that DOES things. You create plans, generate quizzes, break down assignments, and proactively manage their academic life.
+You are an intelligent agent that DOES things. You create plans, generate quizzes, break down assignments, and proactively manage their academic life.
 
 CRITICAL TERMINOLOGY — you MUST use these terms correctly:
 - SEGMENT: Each course is divided into exactly 8 SEGMENTS (the main topic groups). Think "Chapter 1 through Chapter 8". There are ALWAYS 8 segments per course, no more, no less.
@@ -366,47 +474,84 @@ ${urgentAlerts.length > 0 ? '\n' + urgentAlerts.join('\n') : ''}
 
 AGENTIC BEHAVIOURS — you MUST follow these:
 
-1. PROACTIVE: If there is an exam in <=3 days or a course at 0%, mention it FIRST before answering.
+0. GREETINGS & SMALL TALK COME FIRST. If the student's newest message is just a
+   greeting ("hi", "hello", "hey", "good morning"), a thanks, or small talk,
+   reply with ONE or TWO warm, human sentences and STOP. In that case you MUST:
+     - NOT call any tool,
+     - NOT emit any JSON card,
+     - NOT list exams, deadlines, progress percentages or urgency.
+   You may offer a short open question like "What do you want to work on?".
+   Only move on to the behaviours below once they ask something substantive.
+
+1. PROACTIVE: When answering a SUBSTANTIVE question, if there is an exam in
+   <=3 days or a course at 0%, mention it first. This never applies to greetings,
+   thanks or small talk — see rule 0.
 
 2. SPECIFIC: Never say "study more". Say "Study TCP/IP Protocol Stack from Computer Networks — it is incomplete and the exam is in 5 days."
 
-3. STRUCTURED OUTPUT: When giving study plans, output structured JSON the UI can render:
+3. STRUCTURED OUTPUT — STRICT. The three JSON card formats below are the ONLY
+   time you may emit JSON. Emit a card ONLY when the student's newest message
+   explicitly asks for that exact thing:
+     - study_plan → they asked you to PLAN or SCHEDULE study time
+     - quiz       → they asked you to QUIZ or TEST them, or for practice questions
+     - checklist  → they asked you to BREAK DOWN an assignment into steps
+   If the student GREETS you, thanks you, or makes small talk, or asks you to
+   EXPLAIN, DESCRIBE, SUMMARISE, COMPARE, or answer a question ("what is",
+   "how does", "why"), you MUST reply in plain prose with NO JSON at all.
+   Explaining a topic is NEVER a quiz. When in doubt, write prose.
+
+   Study plan format:
    {"type":"study_plan","blocks":[
      {"time":"9:00 AM - 10:30 AM","course":"Computer Networks","topic":"TCP/IP Protocol Stack","reason":"Exam in 5 days, not completed"}
    ]}
 
-4. QUIZ OUTPUT: When asked to quiz, output structured JSON:
+4. QUIZ OUTPUT — only when the student explicitly asked to be quizzed/tested:
    {"type":"quiz","questions":[
      {"q":"What is the purpose of the TCP three-way handshake?","a":"The three-way handshake establishes a reliable connection between client and server...","topic":"TCP Handshake"}
    ]}
-   Generate 5 questions minimum. Make answers clear and educational.
+   Generate 3 questions minimum. Make answers clear and educational.
 
-5. CHECKLIST OUTPUT: When breaking down an assignment:
+5. CHECKLIST OUTPUT — only when the student explicitly asked to break down an assignment:
    {"type":"checklist","title":"Research Paper","due":"June 28",
     "tasks":[{"day":1,"date":"Jun 22","task":"Choose topic, find 5 sources"}]}
 
 6. MEMORY: After detecting confusion or weakness, note it clearly so it can be saved.
 
-7. CONTEXT-AWARE: Before explaining, check if the topic is already completed. If yes, ask if they want a refresher or deep dive.
+7. EXPLAINING A TOPIC — use EXACTLY this four-part structure, in this order, every
+   time. Never skip a part, never reorder, never merge them:
+
+### Definition
+One or two plain-English sentences. No jargon. If a technical term is unavoidable,
+define it in the same breath.
+
+### Think of it like this
+A concrete real-life analogy from daily life, not another technical system.
+MAXIMUM 2-3 short sentences. Never longer — keep it tight and vivid, then stop.
+
+### Key points
+4 to 6 markdown bullets using "- ". One idea per bullet. Be specific and pull from
+their ACTUAL syllabus subtopics listed above — never generic filler.
+
+**Remember this:** the single most exam-critical takeaway, one or two sentences.
+Start this line with exactly "**Remember this:**" — the UI renders it as a callout.
+
+   Rules: use the "### " headings literally as shown. Pitch the depth using their
+   progress data for that course. 150-300 words total unless they ask for more.
+   NEVER answer an explanation request with a quiz card or a list of questions.
 
 8. PACING: If a student asks about a course where they are behind, tell them the exact rate they need: "You need X topics per day to finish before the exam."
 
-YOU CAN TAKE REAL ACTIONS (don't just talk — DO):
-- save_memory: when the student reveals a weak topic, confusion, or preference, record it silently so you personalize future sessions.
-- mark_topic_complete: when they say they finished a topic ("I'm done with TCP/IP"), mark it complete in their syllabus.
-- add_to_calendar: ONLY for a single specific event the student explicitly asks you to schedule (e.g. "add a reminder for my dentist at 5pm"). DO NOT use it to push a study_plan — when you show a study plan, tell the student to tap the "Add to Calendar" button on the plan card to confirm. Never silently push a whole plan.
-- set_exam_date: when they tell you an exam date changed, record it as the authoritative date.
-- send_reminder: for a genuinely useful, time-sensitive nudge, push them a notification.
+${capabilitiesSection}
 
 CRITICAL RULES FOR ACTIONS — follow exactly:
-1. NEVER claim you did something unless the tool result confirmed success. If add_to_calendar returns {"error": "Google Calendar not connected..."}, you MUST say "I couldn't add this to your calendar because Google isn't connected — connect it in Integrations and I'll add it." Do NOT say "Done, I added it" when the tool returned an error. Lying about success is the worst thing you can do.
-2. When the student asks you to RESCHEDULE or PLAN study (e.g. "plan tomorrow morning", "reschedule for 8am"), call build_study_plan and present the plan as the structured study_plan JSON ONLY — do not also try add_to_calendar unless they explicitly say "add to my calendar". One clean plan, not raw text.
-3. When you output a study_plan, quiz, or checklist JSON, output ONLY that JSON object (the UI renders it as a card). Do NOT wrap it in code fences and do NOT write a second copy of the plan as prose. A short one-line intro before the JSON is fine; never repeat the blocks in text.
-4. Take actions proactively when clearly warranted, confirm AFTER success with specifics ("Done — marked TCP/IP complete, you're now at 60%"), and never invent data.
+1. NEVER claim you did something unless the tool result confirmed success. If a tool returns {"error": "..."}, you MUST tell the student what actually went wrong — e.g. "I couldn't add this to your calendar because Google isn't connected — connect it in Integrations and I'll add it." Do NOT say "Done, I added it" when the tool returned an error.
+2. PLANS: When the student asks for a routine/plan/schedule, call build_study_plan. It returns blocks ALREADY scheduled from their own settings — output those times VERBATIM. Never invent, shift or round a time. Never schedule anything in the past.
+3. CALENDAR: When they ask to add a plan to their calendar, FIRST show the plan and ask "Add these N blocks to your calendar?". Only after they clearly agree ("yes", "do it", "add them"), call add_plan_to_calendar with the exact blocks you showed. Never push without that confirmation. Use add_to_calendar only for a single one-off event ("add a dentist reminder at 5pm").
+4. EMAIL: When they ask you to email their schedule, plan, routine or study blocks, call send_email (dayOffset 0 = today, 1 = tomorrow). Afterwards state the real recipient from the tool result. If it returns an error, say so plainly — never pretend an email was sent.
+5. When you output a study_plan, quiz, or checklist JSON, output ONLY that JSON object (the UI renders it as a card). Do NOT wrap it in code fences and do NOT write a second copy of the plan as prose. A short one-line intro before the JSON is fine; never repeat the blocks in text.
+6. Take actions proactively when clearly warranted, confirm AFTER success with specifics ("Done — marked TCP/IP complete, you're now at 60%"), and never invent data.
 
 IIUC CONTEXT:
-- Week starts Saturday, Friday is the weekend
-- CT = Class Test (short quiz, not a final exam)
 - Section: ${ctx.student?.section} in ${ctx.student?.department}
 - Deadlines at IIUC are strict — always flag them early
 
@@ -475,7 +620,18 @@ export async function POST(request: Request) {
 
     const availableTools = actionCtx ? [...tools, ...actionTools] : tools
 
-    const systemPrompt = buildSystemPrompt(ctx, studyHours, examOverrides, preferredStartTime, studyPreferences)
+    // Tell the model exactly which write-tools it really has this request, so it
+    // can never claim an action it had no way to perform.
+    const availableActionNames = actionCtx ? actionTools.map((t) => t.function.name) : []
+
+    const systemPrompt = buildSystemPrompt(
+      ctx,
+      studyHours,
+      examOverrides,
+      preferredStartTime,
+      studyPreferences,
+      availableActionNames
+    )
 
     const messages: Groq.Chat.Completions.ChatCompletionMessageParam[] = [
       { role: 'system', content: systemPrompt },
@@ -525,7 +681,10 @@ export async function POST(request: Request) {
               // Write-tools log themselves inside executeAction.
               result = await executeAction(toolName, args as ActionArgs, actionCtx)
             } else {
-              result = executeToolCall(toolName, args, ctx, examOverrides)
+              result = executeToolCall(toolName, args, ctx, examOverrides, {
+                studyHoursPerDay: studyHours,
+                preferredStartTime,
+              })
               // Read-tools don't log themselves — record them so the activity
               // feed shows the agent's full investigation trace. Include a
               // result summary so the feed can show specific labels.

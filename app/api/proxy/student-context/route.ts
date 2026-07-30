@@ -2,6 +2,7 @@ import { db } from '@/lib/db'
 import { studentCache } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
+import { userIdFromBearer } from '@/lib/cron-auth'
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
 
@@ -11,19 +12,10 @@ export async function GET(request: Request) {
     return Response.json({ error: 'No auth token' }, { status: 401 })
   }
 
-  // 1. Try to get student ID from Framedit token (lightweight call)
-  // We use a known user key derived from the token to look up cache.
-  // The token is the Supabase JWT — we derive a stable cache key from its sub claim.
-  let frameditUserId: string | null = null
-  try {
-    const parts = authHeader.replace('Bearer ', '').split('.')
-    if (parts.length === 3) {
-      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString())
-      frameditUserId = payload.sub ?? null
-    }
-  } catch {
-    // ignore — will fall through to fresh fetch
-  }
+  // Derive the cache key from a SIGNATURE-VERIFIED user id. A bare base64 decode
+  // of `sub` would let a forged token read another user's warm-cached context
+  // (the cache-hit path returns it without ever calling Framedit).
+  const frameditUserId = await userIdFromBearer(authHeader)
 
   // 2. Check Neon cache
   if (frameditUserId) {

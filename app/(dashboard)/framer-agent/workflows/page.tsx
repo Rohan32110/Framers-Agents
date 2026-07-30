@@ -17,44 +17,25 @@ import { AppShell } from '@/components/framer-agent/app-shell'
 import { PageHero, StatPill } from '@/components/framer-agent/page-hero'
 import { nodeTypes } from '@/components/framer-agent/workflow/nodes'
 import { useStudentData } from '@/hooks/use-student-data'
+import { useStudySettings } from '@/components/framer-agent/study-settings-provider'
 import { useGoogleAuth } from '@/lib/google-auth'
 import { GROQ_MODELS } from '@/lib/groq'
 import { Play, Loader2 } from 'lucide-react'
 
-interface SettingsState {
-  morningEmailEnabled: boolean
-  calendarAutoPushEnabled: boolean
-  googleConnected: boolean
-  preferredModel: string | null
-}
-
 export default function WorkflowsPage() {
   const { accessToken } = useStudentData()
-  const [settings, setSettings] = useState<SettingsState>({
-    morningEmailEnabled: false,
-    calendarAutoPushEnabled: false,
-    googleConnected: false,
-    preferredModel: null,
-  })
+  // Shared with Settings — toggles here and there stay in sync.
+  const {
+    settings,
+    googleConnected,
+    setLocal: setSettings,
+    save,
+    refresh: loadSettings,
+  } = useStudySettings()
   const [running, setRunning] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [testResult, setTestResult] = useState<{ ok: boolean; msg: string } | null>(null)
 
-  const loadSettings = useCallback(async () => {
-    if (!accessToken) return
-    const res = await fetch('/api/study-settings', { headers: { Authorization: `Bearer ${accessToken}` } })
-    if (res.ok) {
-      const d = await res.json()
-      setSettings({
-        morningEmailEnabled: !!d.morningEmailEnabled,
-        calendarAutoPushEnabled: !!d.calendarAutoPushEnabled,
-        googleConnected: !!d.googleConnected,
-        preferredModel: d.preferredModel ?? null,
-      })
-    }
-  }, [accessToken])
-
-  useEffect(() => { loadSettings() }, [loadSettings])
 
   // Persist a single setting, optimistically updating local state.
   const patchSetting = useCallback(async (
@@ -63,27 +44,36 @@ export default function WorkflowsPage() {
   ) => {
     if (!accessToken) return
     setBusy(key)
-    setSettings((s) => ({ ...s, [key]: value }))
+    // Remember the prior value so a failed save can roll the toggle back.
+    let prev: boolean | string | null = null
+    setSettings((s) => {
+      prev = s[key] as boolean | string | null
+      return { ...s, [key]: value }
+    })
     try {
-      // Read current, then write back with the one field changed.
-      const cur = await fetch('/api/study-settings', { headers: { Authorization: `Bearer ${accessToken}` } }).then((r) => r.json())
-      await fetch('/api/study-settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify({ ...cur, [key]: value }),
-      })
+      // The provider merges this patch into the full settings object before
+      // POSTing, so a single toggle can never clobber the other fields.
+      const ok = await save({ [key]: value })
+      if (!ok) throw new Error('save failed')
+    } catch {
+      // Roll back the optimistic toggle so the UI reflects reality.
+      setSettings((s) => ({ ...s, [key]: prev }))
+      setTestResult({ ok: false, msg: "Couldn't save that change — please try again." })
+      setTimeout(() => setTestResult(null), 5000)
     } finally {
       setBusy(null)
     }
-  }, [accessToken])
+  }, [accessToken, save, setSettings])
 
   // After a successful Google connect, mark connected AND turn auto-push on —
   // connecting IS the user's intent to activate, so don't make them click twice.
   const onGoogleConnected = useCallback(async () => {
-    setSettings((s) => ({ ...s, googleConnected: true, calendarAutoPushEnabled: true }))
+    setSettings({ calendarAutoPushEnabled: true })
     await patchSetting('calendarAutoPushEnabled', true)
+    // Refresh so `googleConnected` (server-derived, not part of settings)
+    // reflects the new connection.
     await loadSettings()
-  }, [patchSetting, loadSettings])
+  }, [patchSetting, loadSettings, setSettings])
 
   const { connect } = useGoogleAuth(accessToken, onGoogleConnected)
 
@@ -114,8 +104,8 @@ export default function WorkflowsPage() {
         position: { x: 250, y: 360 },
         data: {
           label: 'Google Calendar', sublabel: 'Auto-push study plan',
-          logo: '/tools/calendar.png', accent: '#4F8EF7',
-          connected: settings.googleConnected && settings.calendarAutoPushEnabled,
+          logo: '/tools/calendar.png', accent: 'var(--accent-sky)',
+          connected: googleConnected && settings.calendarAutoPushEnabled,
         },
       },
       {
@@ -132,23 +122,23 @@ export default function WorkflowsPage() {
       { id: 'sheets', type: 'tool', position: { x: 520, y: 470 }, data: { label: 'Sheets', comingSoon: true } },
     )
     return nodes
-  }, [settings, primaryModel])
+  }, [settings, googleConnected, primaryModel])
 
   const initialEdges: Edge[] = useMemo(() => {
-    const e = (id: string, source: string, target: string, active: boolean, color = 'var(--accent-violet)'): Edge => ({
+    const e = (id: string, source: string, target: string, active: boolean, color = 'var(--accent-sky)'): Edge => ({
       id, source, target,
       animated: active && running ? true : active,
-      style: { stroke: active ? color : 'var(--border-mid)', strokeWidth: active ? 2 : 1.4 },
+      style: { stroke: active ? color : 'var(--border)', strokeWidth: active ? 2 : 1.4 },
     })
     return [
-      e('t-a', 'trigger', 'agent', true, '#8B5CF6'),
-      ...GROQ_MODELS.map((m, i) => e(`a-m${i}`, 'agent', `model-${i}`, m === primaryModel, '#22D3EE')),
-      e('a-cal', 'agent', 'calendar', settings.googleConnected && settings.calendarAutoPushEnabled, '#4F8EF7'),
+      e('t-a', 'trigger', 'agent', true, 'var(--accent-sky)'),
+      ...GROQ_MODELS.map((m, i) => e(`a-m${i}`, 'agent', `model-${i}`, m === primaryModel, 'var(--accent-sky)')),
+      e('a-cal', 'agent', 'calendar', googleConnected && settings.calendarAutoPushEnabled, 'var(--accent-sky)'),
       e('a-gmail', 'agent', 'gmail', settings.morningEmailEnabled, '#EA4335'),
       e('a-drive', 'agent', 'drive', false),
       e('a-sheets', 'agent', 'sheets', false),
     ]
-  }, [settings, running, primaryModel])
+  }, [settings, googleConnected, running, primaryModel])
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges)
@@ -160,7 +150,7 @@ export default function WorkflowsPage() {
   // Click handler: tool nodes toggle automations; model nodes set the primary.
   const onNodeClick = useCallback((_: React.MouseEvent, node: Node) => {
     if (node.id === 'calendar') {
-      if (!settings.googleConnected) { connect(); return }
+      if (!googleConnected) { connect(); return }
       patchSetting('calendarAutoPushEnabled', !settings.calendarAutoPushEnabled)
     } else if (node.id === 'gmail') {
       patchSetting('morningEmailEnabled', !settings.morningEmailEnabled)
@@ -168,7 +158,7 @@ export default function WorkflowsPage() {
       const model = (node.data as { model?: string })?.model
       if (model) patchSetting('preferredModel', model)
     }
-  }, [settings, connect, patchSetting])
+  }, [settings, googleConnected, connect, patchSetting])
 
   async function testRun() {
     if (!accessToken) return
@@ -195,7 +185,7 @@ export default function WorkflowsPage() {
   }
 
   const activeCount =
-    (settings.googleConnected && settings.calendarAutoPushEnabled ? 1 : 0) +
+    (googleConnected && settings.calendarAutoPushEnabled ? 1 : 0) +
     (settings.morningEmailEnabled ? 1 : 0)
 
   return (
@@ -210,8 +200,8 @@ export default function WorkflowsPage() {
             accentColor="violet"
             stats={
               <>
-                <StatPill value={GROQ_MODELS.length} label="Models" valueColor="#22D3EE" />
-                <StatPill value={activeCount} label="Active" valueColor="#34D399" />
+                <StatPill value={GROQ_MODELS.length} label="Models" valueColor="var(--accent-sky)" />
+                <StatPill value={activeCount} label="Active" valueColor="var(--accent-sky)" />
               </>
             }
           />
@@ -219,11 +209,11 @@ export default function WorkflowsPage() {
 
         {/* Toolbar */}
         <div className="px-4 md:px-5 pb-3 flex items-center justify-between shrink-0">
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            {settings.googleConnected
+          <p className="text-xs" style={{ color: 'var(--muted-foreground)' }}>
+            {googleConnected
               ? 'Google connected — toggle Calendar/Gmail. '
               : 'Click Google Calendar to connect. '}
-            <span style={{ color: 'var(--accent-violet)' }}>Primary model: {primaryModel}</span>
+            <span style={{ color: 'var(--accent-sky)' }}>Primary model: {primaryModel}</span>
             {busy === 'preferredModel' && ' · saving…'}
           </p>
           <div className="flex items-center gap-3 shrink-0">
@@ -232,8 +222,8 @@ export default function WorkflowsPage() {
                 className="text-[11px] font-medium px-2.5 py-1 rounded-md max-w-65 truncate"
                 style={
                   testResult.ok
-                    ? { color: '#34D399', background: 'rgba(52,211,153,0.12)' }
-                    : { color: '#F87171', background: 'rgba(248,113,113,0.12)' }
+                    ? { color: 'var(--accent-sky)', background: 'var(--muted)' }
+                    : { color: 'var(--accent-sky)', background: 'var(--muted)' }
                 }
                 title={testResult.msg}
               >
@@ -244,7 +234,7 @@ export default function WorkflowsPage() {
               onClick={testRun}
               disabled={running || !accessToken}
               className="flex items-center gap-2 text-xs font-semibold px-3.5 py-2 rounded-lg transition-all disabled:opacity-50"
-              style={{ background: 'var(--accent-violet)', color: '#fff' }}
+              style={{ background: 'var(--accent-sky)', color: '#fff' }}
             >
               {running ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />}
               {running ? 'Sending…' : 'Test run'}
@@ -254,7 +244,7 @@ export default function WorkflowsPage() {
 
         {/* Canvas */}
         <div className="flex-1 min-h-115 mx-4 md:mx-5 mb-5 rounded-xl overflow-hidden"
-          style={{ border: '1px solid var(--border-subtle)', background: 'var(--bg-base)' }}>
+          style={{ border: '1px solid var(--border)', background: 'var(--background)' }}>
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -267,7 +257,7 @@ export default function WorkflowsPage() {
             nodesConnectable={false}
             className="framer-flow"
           >
-            <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} color="rgba(124,92,252,0.28)" />
+            <Background variant={BackgroundVariant.Dots} gap={22} size={1.6} color="var(--border)" />
             <Controls showInteractive={false} />
           </ReactFlow>
         </div>

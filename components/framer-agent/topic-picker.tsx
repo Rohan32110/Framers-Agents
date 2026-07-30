@@ -30,12 +30,12 @@ export function TopicPicker({ courses, onSelect }: TopicPickerProps) {
             <li key={t.id}>
               <button
                 onClick={() => onSelect(selectedCourse.name, t.title)}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-white/8 hover:border-[#6C63FF]/40 hover:bg-[#6C63FF]/5 transition-colors text-left"
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl border border-white/8 hover:border-sky-accent/40 hover:bg-sky-accent/5 transition-colors text-left"
               >
                 <span
                   className={`shrink-0 w-4 h-4 rounded-full border flex items-center justify-center text-[10px] ${
                     t.completed
-                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-400'
+                      ? 'bg-muted-foreground/20 border-border/40 text-foreground'
                       : 'border-white/20 text-transparent'
                   }`}
                 >
@@ -62,12 +62,12 @@ export function TopicPicker({ courses, onSelect }: TopicPickerProps) {
       <ul className="flex flex-col gap-2">
         {courses.map((c) => {
           const pct = c.progressPercent ?? 0
-          const color = pct >= 70 ? '#10B981' : pct >= 30 ? '#F59E0B' : '#EF4444'
+          const color = pct >= 70 ? 'var(--accent-sky)' : pct >= 30 ? 'var(--accent-sky)' : 'var(--accent-sky)'
           return (
             <li key={c.id}>
               <button
                 onClick={() => setSelectedCourse(c)}
-                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl border border-white/8 hover:border-[#6C63FF]/40 hover:bg-[#6C63FF]/5 transition-colors text-left"
+                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl border border-white/8 hover:border-sky-accent/40 hover:bg-sky-accent/5 transition-colors text-left"
               >
                 <div className="flex-1 min-w-0">
                   <p className="text-white text-sm font-medium truncate">{c.name}</p>

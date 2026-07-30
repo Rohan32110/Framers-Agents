@@ -4,6 +4,11 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* ══════════════════════════════════════════════════════════════
+   TOKEN MAP (Tailwind v4 — CSS-first, no tailwind.config)
+   Every color in the app resolves through one of these variables.
+   Components must never hardcode a hex or rgb().
+══════════════════════════════════════════════════════════════ */
 @theme inline {
   --font-sans: var(--font-geist-sans), 'Geist Fallback', system-ui, sans-serif;
   --font-display: var(--font-geist-sans), 'Geist Fallback', system-ui, sans-serif;
@@ -41,165 +46,205 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+
+  /* The single saturated accent in the entire app chrome. */
+  --color-sky-accent: var(--accent-sky);
+
+  /* One radius token — everything derives from it. */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 16px);
 }
 
 /* ══════════════════════════════════════════════════════════════
-   LIGHT THEME (default)
+   LIGHT — soft blue-gray base, never pure white. Cards float on it.
 ══════════════════════════════════════════════════════════════ */
 :root {
   color-scheme: light;
 
-  /* ── Core palette (Framedit light) ── */
-  --bg-base:       #F4F5F7;
-  --bg-surface:    #FFFFFF;
-  --bg-elevated:   #FAFBFC;
-  --bg-card:       #FFFFFF;
-  --bg-input:      #F1F3F5;
+  --background:           hsl(210 20% 95%);
+  --foreground:           hsl(222.2 84% 4.9%);
+  --card:                 hsl(0 0% 100%);
+  --card-foreground:      hsl(222.2 84% 4.9%);
+  --popover:              hsl(0 0% 100%);
+  --popover-foreground:   hsl(222.2 84% 4.9%);
+  --primary:              hsl(222.2 47.4% 11.2%);
+  --primary-foreground:   hsl(210 40% 98%);
+  --secondary:            hsl(210 40% 96.1%);
+  --secondary-foreground: hsl(222.2 47.4% 11.2%);
+  --muted:                hsl(210 40% 96.1%);
+  --muted-foreground:     hsl(215.4 16.3% 46.9%);
+  --accent:               hsl(210 40% 96.1%);
+  --accent-foreground:    hsl(222.2 47.4% 11.2%);
+  --destructive:          hsl(0 84.2% 60.2%);
+  --destructive-foreground: hsl(210 40% 98%);
+  --border:               hsl(214.3 31.8% 85%);
+  --input:                hsl(214.3 31.8% 85%);
+  --ring:                 hsl(222.2 84% 4.9%);
+  --radius:               0.5rem;
 
-  /* ── Accent (blue) ── */
-  --accent-violet: #4F6BED;
-  --accent-blue:   #4F6BED;
-  --accent-cyan:   #0EA5E9;
-  --accent-glow:   rgba(79, 107, 237, 0.15);
+  /* ── The one accent: sky. Focus rings, AI features, progress, glows. ── */
+  --accent-sky:      #0ea5e9;
+  --accent-sky-soft: rgba(14, 165, 233, 0.12);
 
-  /* ── Status ── */
-  --status-red:    #EF4444;
-  --status-amber:  #F59E0B;
-  --status-green:  #10B981;
+  /* ── Semantic states — deliberately desaturated, never loud. ── */
+  --success-bg:     hsl(220 14% 96%);
+  --success-border: hsl(220 14% 84%);
+  --success-text:   hsl(220 22% 38%);
+  --danger-bg:      hsl(0 35% 97%);
+  --danger-border:  hsl(0 30% 84%);
+  --danger-text:    hsl(0 40% 48%);
 
-  /* ── Text ── */
-  --text-primary:   #1A1D29;
-  --text-secondary: #4B5263;
-  --text-muted:     #6B7280;
-  /* Neutral text tokens — all body text uses these (muted black / muted white) */
-  --text-neutral:        #1F2430;
-  --text-neutral-soft:   #6B7280;
+  /* ── Skeleton shimmer pair ── */
+  --skeleton:           rgba(0, 0, 0, 0.05);
+  --skeleton-highlight: rgba(0, 0, 0, 0.09);
 
-  /* ── Borders ── */
-  --border-subtle:  rgba(0,0,0,0.07);
-  --border-mid:     rgba(0,0,0,0.11);
-  --border-bright:  rgba(0,0,0,0.18);
+  /* ── Chart series — neutral-to-sky ramp, no rainbow. ── */
+  --chart-1: #0ea5e9;
+  --chart-2: #38bdf8;
+  --chart-3: #7dd3fc;
+  --chart-4: hsl(215.4 16.3% 46.9%);
+  --chart-5: hsl(214.3 31.8% 72%);
 
-  /* ── shadcn mapping ── */
-  --background:          #F4F5F7;
-  --foreground:          #1A1D29;
-  --card:                #FFFFFF;
-  --card-foreground:     #1A1D29;
-  --popover:             #FFFFFF;
-  --popover-foreground:  #1A1D29;
-  --primary:             #4F6BED;
-  --primary-foreground:  #FFFFFF;
-  --secondary:           #EEF0F3;
-  --secondary-foreground:#4B5263;
-  --muted:               #EEF0F3;
-  --muted-foreground:    #6B7280;
-  --accent:              #EAEEFD;
-  --accent-foreground:   #4F6BED;
-  --destructive:         #EF4444;
-  --border:              rgba(0,0,0,0.08);
-  --input:               #F1F3F5;
-  --ring:                #4F6BED;
-  --chart-1:             #4F6BED;
-  --chart-2:             #0EA5E9;
-  --chart-3:             #10B981;
-  --chart-4:             #F59E0B;
-  --chart-5:             #EF4444;
-  --radius:              0.875rem;
-  --sidebar:             #FFFFFF;
-  --sidebar-foreground:  #1A1D29;
-  --sidebar-primary:     #4F6BED;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent:      #EEF0F3;
-  --sidebar-accent-foreground:  #4F6BED;
-  --sidebar-border:      rgba(0,0,0,0.07);
-  --sidebar-ring:        #4F6BED;
+  /* ── Sidebar mirrors the core tokens (one system, no second palette). ── */
+  --sidebar:                    hsl(0 0% 100%);
+  --sidebar-foreground:         hsl(222.2 84% 4.9%);
+  --sidebar-primary:            hsl(222.2 47.4% 11.2%);
+  --sidebar-primary-foreground: hsl(210 40% 98%);
+  --sidebar-accent:             hsl(210 40% 96.1%);
+  --sidebar-accent-foreground:  hsl(222.2 47.4% 11.2%);
+  --sidebar-border:             hsl(214.3 31.8% 85%);
+  --sidebar-ring:               hsl(222.2 84% 4.9%);
+
+  /* ── Legacy aliases. Older components still read these; they are mapped
+        onto the tokens above so the whole app re-tints from this one file. ── */
+  --bg-base:     var(--background);
+  --bg-surface:  var(--card);
+  --bg-elevated: var(--card);
+  --bg-card:     var(--card);
+  --bg-input:    hsl(210 40% 96.1%);
+
+  --accent-violet: var(--accent-sky);
+  --accent-blue:   var(--accent-sky);
+  --accent-cyan:   var(--accent-sky);
+  --accent-glow:   var(--accent-sky-soft);
+
+  --status-red:   var(--danger-text);
+  --status-amber: var(--muted-foreground);
+  --status-green: var(--success-text);
+
+  --text-primary:      var(--foreground);
+  --text-secondary:    var(--muted-foreground);
+  --text-muted:        var(--muted-foreground);
+  --text-neutral:      var(--foreground);
+  --text-neutral-soft: var(--muted-foreground);
+
+  --border-subtle: var(--border);
+  --border-mid:    var(--border);
+  --border-bright: hsl(214.3 31.8% 72%);
 }
 
 /* ══════════════════════════════════════════════════════════════
-   DARK THEME (.dark class on <html>)
+   DARK — deep navy-slate, never black. Elevation via lightness.
 ══════════════════════════════════════════════════════════════ */
 .dark {
   color-scheme: dark;
 
-  /* ── Core palette (Framedit dark) ── */
-  --bg-base:       #0B0E14;
-  --bg-surface:    #0F131C;
-  --bg-elevated:   #161B26;
-  --bg-card:       #12161F;
-  --bg-input:      #1A1F2B;
+  --background:           hsl(222 47% 8%);
+  --foreground:           hsl(210 40% 98%);
+  --card:                 hsl(222 47% 11%);
+  --card-foreground:      hsl(210 40% 98%);
+  --popover:              hsl(222 47% 11%);
+  --popover-foreground:   hsl(210 40% 98%);
+  --primary:              hsl(210 40% 98%);
+  --primary-foreground:   hsl(222.2 47.4% 11.2%);
+  --secondary:            hsl(217 33% 17%);
+  --secondary-foreground: hsl(210 40% 98%);
+  --muted:                hsl(217 33% 17%);
+  --muted-foreground:     hsl(215 20.2% 65.1%);
+  --accent:               hsl(217 33% 17%);
+  --accent-foreground:    hsl(210 40% 98%);
+  --destructive:          hsl(0 62.8% 30.6%);
+  --destructive-foreground: hsl(210 40% 98%);
+  --border:               hsl(217 33% 17%);
+  --input:                hsl(217 33% 17%);
+  --ring:                 hsl(212.7 26.8% 83.9%);
 
-  --accent-violet: #4F8EF7;
-  --accent-blue:   #4F8EF7;
-  --accent-cyan:   #38BDF8;
-  --accent-glow:   rgba(79, 142, 247, 0.25);
+  --accent-sky:      #38bdf8;
+  --accent-sky-soft: rgba(56, 189, 248, 0.15);
 
-  --status-red:    #F87171;
-  --status-amber:  #FBBF24;
-  --status-green:  #34D399;
+  --success-bg:     hsl(200 30% 19%);
+  --success-border: hsl(200 38% 32%);
+  --success-text:   hsl(200 58% 73%);
+  --danger-bg:      hsl(0 22% 12%);
+  --danger-border:  hsl(0 24% 24%);
+  --danger-text:    hsl(0 38% 64%);
 
-  --text-primary:   #F1F3F5;
-  --text-secondary: #8B93A1;
-  --text-muted:     #5A6270;
-  /* Neutral text tokens — muted white for dark theme */
-  --text-neutral:        #E3E6EB;
-  --text-neutral-soft:   #9AA1AD;
+  --skeleton:           rgba(255, 255, 255, 0.05);
+  --skeleton-highlight: rgba(255, 255, 255, 0.09);
 
-  --border-subtle:  rgba(255,255,255,0.06);
-  --border-mid:     rgba(255,255,255,0.10);
-  --border-bright:  rgba(255,255,255,0.18);
+  --chart-1: #38bdf8;
+  --chart-2: #7dd3fc;
+  --chart-3: #0ea5e9;
+  --chart-4: hsl(215 20.2% 65.1%);
+  --chart-5: hsl(217 33% 34%);
 
-  --background:          #0B0E14;
-  --foreground:          #F1F3F5;
-  --card:                #12161F;
-  --card-foreground:     #F1F3F5;
-  --popover:             #161B26;
-  --popover-foreground:  #F1F3F5;
-  --primary:             #4F8EF7;
-  --primary-foreground:  #FFFFFF;
-  --secondary:           #1A1F2B;
-  --secondary-foreground:#8B93A1;
-  --muted:               #1A1F2B;
-  --muted-foreground:    #8B93A1;
-  --accent:              #1E2735;
-  --accent-foreground:   #4F8EF7;
-  --destructive:         #F87171;
-  --border:              rgba(255,255,255,0.08);
-  --input:               #1A1F2B;
-  --ring:                #4F8EF7;
-  --chart-1:             #4F8EF7;
-  --chart-2:             #38BDF8;
-  --chart-3:             #34D399;
-  --chart-4:             #FBBF24;
-  --chart-5:             #F87171;
-  --sidebar:             #0F131C;
-  --sidebar-foreground:  #F1F3F5;
-  --sidebar-primary:     #4F8EF7;
-  --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent:      #1A1F2B;
-  --sidebar-accent-foreground:  #4F8EF7;
-  --sidebar-border:      rgba(255,255,255,0.06);
-  --sidebar-ring:        #4F8EF7;
+  --sidebar:                    hsl(222 47% 11%);
+  --sidebar-foreground:         hsl(210 40% 98%);
+  --sidebar-primary:            hsl(210 40% 98%);
+  --sidebar-primary-foreground: hsl(222.2 47.4% 11.2%);
+  --sidebar-accent:             hsl(217 33% 17%);
+  --sidebar-accent-foreground:  hsl(210 40% 98%);
+  --sidebar-border:             hsl(217 33% 17%);
+  --sidebar-ring:               hsl(212.7 26.8% 83.9%);
+
+  --bg-base:     var(--background);
+  --bg-surface:  var(--card);
+  --bg-elevated: var(--card);
+  --bg-card:     var(--card);
+  --bg-input:    hsl(217 33% 17%);
+
+  --accent-violet: var(--accent-sky);
+  --accent-blue:   var(--accent-sky);
+  --accent-cyan:   var(--accent-sky);
+  --accent-glow:   var(--accent-sky-soft);
+
+  --status-red:   var(--danger-text);
+  --status-amber: var(--muted-foreground);
+  --status-green: var(--success-text);
+
+  --text-primary:      var(--foreground);
+  --text-secondary:    var(--muted-foreground);
+  --text-muted:        var(--muted-foreground);
+  --text-neutral:      var(--foreground);
+  --text-neutral-soft: var(--muted-foreground);
+
+  --border-subtle: var(--border);
+  --border-mid:    var(--border);
+  --border-bright: hsl(217 33% 28%);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground font-sans antialiased;
-    background: var(--bg-base);
-  }
   html {
-    background: var(--bg-base);
+    /* Compact UI scale. Tailwind's type, spacing and radius scales are all
+       rem-based, so dropping the root size from 16px to 14px shrinks text,
+       padding, gaps and card sizes together instead of piecemeal. Breakpoints
+       are unaffected — rem in media queries resolves against the browser's
+       initial 16px, not this value. */
+    font-size: 87.5%;
+    background: var(--background);
+    scrollbar-gutter: stable;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
   }
   h1, h2, h3, h4, h5, h6 {
     font-family: var(--font-display);
@@ -208,265 +253,280 @@
 }
 
 /* ══════════════════════════════════════════════════════════════
-   NEUTRAL TEXT — body text is muted black (light) / muted white (dark).
-   Color stays on icons (svg), borders, backgrounds, dots — NOT on text.
-   Excludes: the hero banner (white-on-dark gradient) and buttons/links
-   with their own background (they set their own readable text color).
+   NEUTRAL TEXT — body copy is foreground / muted-foreground only.
+   Color lives on icons, borders, tinted surfaces and dots — never on
+   text. Self-styled surfaces (landing, auth, hero) opt out.
 ══════════════════════════════════════════════════════════════ */
-h1:not(.page-hero *, .landing-page *), h2:not(.page-hero *, .landing-page *), h3:not(.page-hero *, .landing-page *),
-h4:not(.page-hero *, .landing-page *), h5:not(.page-hero *, .landing-page *), h6:not(.page-hero *, .landing-page *),
-p:not(.page-hero *, button *, .landing-page *), span:not(.page-hero *, button *, [class*="bg-primary"] *, .landing-page *),
-a:not(.page-hero *, button *, .landing-page *), li:not(.page-hero *, .landing-page *),
-label:not(.page-hero *, .landing-page *), strong:not(.page-hero *, .landing-page *), em:not(.page-hero *, .landing-page *),
-small:not(.page-hero *, .landing-page *), b:not(.page-hero *, .landing-page *),
-th:not(.page-hero *, .landing-page *), td:not(.page-hero *, .landing-page *), dt:not(.page-hero *, .landing-page *), dd:not(.page-hero *, .landing-page *) {
-  color: var(--text-neutral) !important;
+:where(h1, h2, h3, h4, h5, h6, p, li, label, strong, em, small, b, th, td, dt, dd):not(
+  .page-hero *, .landing-page *, .auth-page *, button *, a *
+) {
+  color: var(--foreground);
 }
 
-/* Secondary / muted text keeps a softer neutral tone */
-[class*="text-muted"]:not(.page-hero *, button *, .landing-page *),
-.text-secondary:not(.page-hero *, button *, .landing-page *) {
-  color: var(--text-neutral-soft) !important;
+:where([class*="text-muted"], .text-secondary):not(
+  .page-hero *, .landing-page *, .auth-page *, button *
+) {
+  color: var(--muted-foreground);
 }
 
-/* Hero banner is always dark — its text is neutral muted-white (not black),
-   so values/eyebrows on the dark gradient stay readable but uncolored.
-   Exclude .stat-value spans so StatPill colors are preserved. */
-.page-hero h1, .page-hero h2, .page-hero h3,
-.page-hero p:not(.stat-pill *), .page-hero span:not(.stat-pill *),
-.page-hero a, .page-hero strong {
-  color: #E8EBF0 !important;
-}
-.page-hero .hero-eyebrow {
-  color: rgba(232,235,240,0.65) !important;
-}
-
-
-/* ── Glass card ── */
-.glass {
-  background: rgba(255,255,255,0.7);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(0,0,0,0.07);
-}
-.dark .glass {
-  background: rgba(22, 24, 41, 0.7);
-  border: 1px solid rgba(255,255,255,0.08);
-}
-.glass-bright {
-  background: rgba(255,255,255,0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(0,0,0,0.10);
-}
-.dark .glass-bright {
-  background: rgba(30, 33, 60, 0.8);
-  border: 1px solid rgba(255,255,255,0.12);
-}
-
-/* ── Glow effects ── */
-.glow-violet {
-  box-shadow: 0 0 20px rgba(108,79,248,0.2), 0 0 60px rgba(108,79,248,0.06);
-}
-.dark .glow-violet {
-  box-shadow: 0 0 20px rgba(124, 92, 252, 0.35), 0 0 60px rgba(124, 92, 252, 0.12);
-}
-.glow-cyan {
-  box-shadow: 0 0 20px rgba(6,182,212,0.2), 0 0 60px rgba(6,182,212,0.06);
-}
-.dark .glow-cyan {
-  box-shadow: 0 0 20px rgba(34, 211, 238, 0.3), 0 0 60px rgba(34, 211, 238, 0.10);
-}
-
-/* ── Card utilities ── */
-.card-surface {
-  background: var(--bg-card);
+/* ══════════════════════════════════════════════════════════════
+   TINTED SURFACE — the one card treatment, used everywhere.
+   5% tint in light, 15% in dark. Never a solid saturated fill.
+══════════════════════════════════════════════════════════════ */
+.surface {
+  border-radius: var(--radius-xl);
   border: 1px solid var(--border);
-  border-radius: 1rem;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  background: var(--card);
+  padding: 1rem;
 }
-.dark .card-surface {
-  box-shadow: none;
+@media (min-width: 640px) {
+  .surface { padding: 1.25rem; }
 }
-.card-surface:hover {
-  border-color: var(--border-mid);
+.surface-accent {
+  border-color: color-mix(in oklab, var(--accent-sky) 30%, transparent);
+  background: color-mix(in oklab, var(--accent-sky) 5%, transparent);
 }
-/* keep old class working */
+.dark .surface-accent {
+  border-color: color-mix(in oklab, var(--accent-sky) 25%, transparent);
+  background: color-mix(in oklab, var(--accent-sky) 12%, transparent);
+}
+
+/* Legacy card classes, folded into the single surface treatment. */
+.card-surface,
 .card-dark {
-  background: var(--bg-card);
+  background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 1rem;
+  border-radius: var(--radius-xl);
 }
-.card-shadow {
-  box-shadow: 0 1px 4px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.04);
-}
-.dark .card-shadow {
-  box-shadow: none;
+.card-shadow,
+.card-shadow-md { box-shadow: none; }
+.glass,
+.glass-bright {
+  background: var(--card);
+  border: 1px solid var(--border);
 }
 
-/* ── Gradient text ── */
-.gradient-text {
-  background: linear-gradient(135deg, #6C4FF8 0%, #3B7EF6 50%, #06B6D4 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+/* ══════════════════════════════════════════════════════════════
+   SEMANTIC STATE SURFACES
+══════════════════════════════════════════════════════════════ */
+.state-success {
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  color: var(--success-text);
 }
-.dark .gradient-text {
-  background: linear-gradient(135deg, #7C5CFC 0%, #4F8EF7 50%, #22D3EE 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
+.state-danger {
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-text);
 }
+
+/* ══════════════════════════════════════════════════════════════
+   ACCENT — sky only. Focus, AI affordances, progress.
+══════════════════════════════════════════════════════════════ */
+.accent-text { color: var(--accent-sky); }
+.accent-dot  { background: var(--accent-sky); }
+.accent-ring { box-shadow: 0 0 0 3px var(--accent-sky-soft); }
+
+/* Progress / top-loader gradient — the one place a multi-stop gradient lives. */
+.progress-fill {
+  background: linear-gradient(90deg, #2563eb, #4f46e5, #7c3aed);
+}
+.dark .progress-fill {
+  background: linear-gradient(90deg, #38bdf8, #818cf8, #c084fc);
+}
+
+/* Legacy glow/gradient helpers, collapsed onto the accent. */
+.glow-violet,
+.glow-cyan { box-shadow: 0 0 0 1px var(--accent-sky-soft); }
+.gradient-violet,
+.gradient-sky { background: var(--accent-sky); }
+.gradient-card { background: var(--card); }
+.gradient-text,
 .gradient-text-warm {
-  background: linear-gradient(135deg, #EF4444 0%, #F59E0B 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  color: var(--foreground);
 }
 
-/* ── Gradient backgrounds ── */
-.gradient-violet { background: linear-gradient(135deg, #6C4FF8 0%, #3B7EF6 100%); }
-.gradient-sky    { background: linear-gradient(135deg, #3B7EF6 0%, #06B6D4 100%); }
-.gradient-card   { background: linear-gradient(135deg, rgba(108,79,248,0.06) 0%, rgba(59,126,246,0.03) 100%); }
+/* ══════════════════════════════════════════════════════════════
+   SCROLLBARS — 6px, transparent track, barely-there thumb.
+══════════════════════════════════════════════════════════════ */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(0, 0, 0, 0.25); }
+.dark ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.15); }
+.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.25); }
 
-/* ── Scrollbar ── */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.12); border-radius: 3px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.2); }
-.dark ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); }
-.dark ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.14); }
-
-/* ── Animations ── */
-@keyframes pulse-slow {
-  0%, 100% { opacity: 0.4; transform: scale(1); }
-  50% { opacity: 0.7; transform: scale(1.05); }
-}
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-@keyframes spin-slow {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+/* ══════════════════════════════════════════════════════════════
+   MOTION — one easing curve, 250–600ms, nothing bounces.
+══════════════════════════════════════════════════════════════ */
+@keyframes enter-up {
+  from { opacity: 0; transform: translateY(8px); filter: blur(3px); }
+  to   { opacity: 1; transform: translateY(0);   filter: blur(0); }
 }
 @keyframes shimmer {
-  0% { background-position: -200% 0; }
+  0%   { background-position: -200% 0; }
   100% { background-position: 200% 0; }
 }
 @keyframes blink-dot {
   0%, 100% { opacity: 1; }
-  50% { opacity: 0.2; }
+  50%      { opacity: 0.25; }
 }
-@keyframes dash-draw {
-  from { stroke-dashoffset: 300; }
-  to { stroke-dashoffset: 0; }
+@keyframes pulse-slow {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 0.75; }
 }
-@keyframes orbit {
-  from { transform: rotate(0deg) translateX(18px) rotate(0deg); }
-  to   { transform: rotate(360deg) translateX(18px) rotate(-360deg); }
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-4px); }
 }
-@keyframes radar-ping {
-  0% { transform: scale(0.5); opacity: 0.8; }
-  100% { transform: scale(2.2); opacity: 0; }
-}
-@keyframes gradient-shift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-}
-@keyframes count-up {
-  from { opacity: 0; transform: translateY(4px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes mascot-float {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-8px); }
-}
-@keyframes shimmer-slide {
-  0% { transform: translateX(-100%); }
-  50% { transform: translateX(100%); }
-  100% { transform: translateX(100%); }
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
 }
 
-.animate-pulse-slow { animation: pulse-slow 3s ease-in-out infinite; }
-.animate-float      { animation: float 4s ease-in-out infinite; }
+.animate-enter      { animation: enter-up 400ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-count-up   { animation: enter-up 300ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.animate-pulse-slow { animation: pulse-slow 3s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.animate-float      { animation: float 4s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
 .animate-spin-slow  { animation: spin-slow 8s linear infinite; }
-.animate-blink      { animation: blink-dot 1.2s ease-in-out infinite; }
-.animate-count-up   { animation: count-up 0.4s ease-out forwards; }
+.animate-blink      { animation: blink-dot 1.4s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
 
-/* ── Skeleton ── */
 .skeleton {
   background: linear-gradient(
     90deg,
-    rgba(0,0,0,0.04) 25%,
-    rgba(0,0,0,0.08) 50%,
-    rgba(0,0,0,0.04) 75%
+    var(--skeleton) 25%,
+    var(--skeleton-highlight) 50%,
+    var(--skeleton) 75%
   );
   background-size: 200% 100%;
-  animation: shimmer 1.8s infinite;
-}
-.dark .skeleton {
-  background: linear-gradient(
-    90deg,
-    rgba(255,255,255,0.04) 25%,
-    rgba(255,255,255,0.08) 50%,
-    rgba(255,255,255,0.04) 75%
-  );
-  background-size: 200% 100%;
+  animation: shimmer 1.8s linear infinite;
 }
 
-/* ── Input / form overrides ── */
-input[type="range"] { accent-color: var(--primary); }
-input[type="time"],
-input[type="date"],
-input[type="email"],
-input[type="text"] {
-  background: var(--bg-input) !important;
-  color: var(--text-primary) !important;
-  border-color: var(--border-mid) !important;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+  .animate-enter,
+  .animate-count-up {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
 }
-input[type="time"]:focus,
-input[type="date"]:focus,
-input[type="email"]:focus,
-input[type="text"]:focus {
-  border-color: var(--accent-violet) !important;
-  box-shadow: 0 0 0 3px rgba(108,79,248,0.12) !important;
+
+/* ══════════════════════════════════════════════════════════════
+   FORM CONTROLS
+══════════════════════════════════════════════════════════════ */
+input[type="range"] { accent-color: var(--accent-sky); }
+
+/* `.bare-field` opts a control out entirely — for inputs that sit INSIDE an
+   already-styled container (e.g. the chat composer), where this default would
+   paint a second box within the first. */
+input[type="time"]:not(.auth-page *, .bare-field),
+input[type="date"]:not(.auth-page *, .bare-field),
+input[type="email"]:not(.auth-page *, .bare-field),
+input[type="text"]:not(.auth-page *, .bare-field),
+input[type="password"]:not(.auth-page *, .bare-field),
+input[type="number"]:not(.auth-page *, .bare-field),
+select:not(.auth-page *, .bare-field),
+textarea:not(.auth-page *, .bare-field) {
+  background: var(--bg-input);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+input:focus-visible:not(.auth-page *, .bare-field),
+select:focus-visible:not(.auth-page *, .bare-field),
+textarea:focus-visible:not(.auth-page *, .bare-field) {
+  border-color: var(--accent-sky);
+  box-shadow: 0 0 0 3px var(--accent-sky-soft);
+  outline: none;
+}
+
+/* Written as an attribute selector so specificity (0,2,0) beats the element
+   rules above, and placed last so it also wins on source order. */
+textarea.bare-field,
+input.bare-field,
+select.bare-field,
+textarea.bare-field:focus,
+input.bare-field:focus,
+textarea.bare-field:focus-visible,
+input.bare-field:focus-visible {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* ── Auth pages own their palette (dark, self-contained) ── */
+.auth-page input,
+.auth-page input:focus {
+  background: rgba(255, 255, 255, 0.04) !important;
+  color: hsl(210 40% 98%) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: none !important;
   outline: none !important;
 }
-.dark input[type="time"]:focus,
-.dark input[type="date"]:focus,
-.dark input[type="email"]:focus,
-.dark input[type="text"]:focus {
-  box-shadow: 0 0 0 3px rgba(79,142,247,0.20) !important;
+.auth-page input:focus {
+  border-color: color-mix(in oklab, var(--accent-sky) 55%, transparent) !important;
+  box-shadow: 0 0 0 3px var(--accent-sky-soft) !important;
+}
+.auth-page input::placeholder { color: rgba(255, 255, 255, 0.32) !important; }
+.auth-page input:-webkit-autofill,
+.auth-page input:-webkit-autofill:focus {
+  -webkit-text-fill-color: hsl(210 40% 98%) !important;
+  -webkit-box-shadow: 0 0 0 1000px hsl(222 47% 11%) inset !important;
+  caret-color: hsl(210 40% 98%);
 }
 
-/* ── PageHero dark mode backgrounds ── */
-.dark .page-hero[data-accent="violet"] { background: linear-gradient(135deg,#0C111C 0%,#102036 50%,#0C1422 100%) !important; box-shadow: none !important; }
-.dark .page-hero[data-accent="cyan"]   { background: linear-gradient(135deg,#0C0E1E 0%,#0C1820 50%,#0C0E1C 100%) !important; box-shadow: none !important; }
-.dark .page-hero[data-accent="amber"]  { background: linear-gradient(135deg,#0E0E0C 0%,#1A1508 50%,#0E0E0C 100%) !important; box-shadow: none !important; }
-.dark .page-hero[data-accent="red"]    { background: linear-gradient(135deg,#150C0C 0%,#1E0E0E 50%,#150C0C 100%) !important; box-shadow: none !important; }
-.dark .page-hero[data-accent="green"]  { background: linear-gradient(135deg,#0C0E14 0%,#0C1A14 50%,#0C0E14 100%) !important; box-shadow: none !important; }
-
-/* Dot-grid flips to white dots in dark mode */
-.dark .page-hero > div[aria-hidden] {
-  background-image: radial-gradient(circle,rgba(255,255,255,0.07) 1px,transparent 1px) !important;
+/* ══════════════════════════════════════════════════════════════
+   WORKFLOW CANVAS (@xyflow/react)
+   The library ships light-theme control buttons (#fefefe on #eee),
+   which disappear against the dark canvas. `.framer-flow` was set on
+   <ReactFlow> as an override hook but never defined — this is it.
+══════════════════════════════════════════════════════════════ */
+.framer-flow .react-flow__controls {
+  box-shadow: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--card);
 }
-
-/* ── Hero eyebrow color overrides for dark mode ── */
-.dark .page-hero[data-accent="violet"] .hero-eyebrow { color: #7FB0FB !important; }
-.dark .page-hero[data-accent="cyan"]   .hero-eyebrow { color: #67E8F9 !important; }
-.dark .page-hero[data-accent="amber"]  .hero-eyebrow { color: #FCD34D !important; }
-.dark .page-hero[data-accent="red"]    .hero-eyebrow { color: #FCA5A5 !important; }
-.dark .page-hero[data-accent="green"]  .hero-eyebrow { color: #6EE7B7 !important; }
-
-/* ── Noise texture overlay ── */
-.noise::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
-  pointer-events: none;
+.framer-flow .react-flow__controls-button {
+  background: var(--card);
+  border: none;
+  border-bottom: 1px solid var(--border);
+  fill: var(--foreground);
+  color: var(--foreground);
+  width: 26px;
+  height: 26px;
+}
+.framer-flow .react-flow__controls-button:last-child {
+  border-bottom: none;
+}
+.framer-flow .react-flow__controls-button:hover {
+  background: var(--secondary);
+}
+.framer-flow .react-flow__controls-button svg {
+  fill: currentColor;
+  max-width: 12px;
+  max-height: 12px;
+}
+.framer-flow .react-flow__attribution {
+  background: transparent;
+  color: var(--muted-foreground);
 }

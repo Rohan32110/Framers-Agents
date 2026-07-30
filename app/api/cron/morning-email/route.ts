@@ -9,6 +9,7 @@ import { isAuthorizedCron } from '@/lib/cron-auth'
 import { resolveFrom } from '@/lib/email'
 import { buildTodayPlan } from '@/lib/agent/scheduler'
 import { mergeExamOverrides, type ExamOverride } from '@/lib/agent/merge-context'
+import { greetingForHour } from '@/lib/utils'
 import { getCarryForward, dhakaDateStr } from '@/lib/agent/block-status'
 import { daysUntilDate } from '@/lib/utils'
 
@@ -38,6 +39,9 @@ function dhakaNow(): { hour: number; minute: number; dateStr: string } {
  */
 export async function runMorningEmails(): Promise<{ sent: number; skipped: number; failed: number; total: number }> {
   const { hour, minute, dateStr } = dhakaNow()
+  // Briefing time is user-configurable, so an "evening briefing" must not open
+  // with "Good morning". Derived from the actual Dhaka send hour.
+  const greeting = greetingForHour(hour)
 
   const enabled = await db
     .select()
@@ -152,7 +156,8 @@ export async function runMorningEmails(): Promise<{ sent: number; skipped: numbe
         messages: [
           {
             role: 'system',
-            content: `You are Framer, a personal academic study agent. Generate a concise morning study briefing email for ${firstName}.
+            content: `You are Framer, a personal academic study agent. Generate a concise study briefing email for ${firstName}.
+It is currently ${greeting.toLowerCase().replace('good ', '')} in Dhaka (${hour}:00, 24h). Your greeting MUST match that time of day — say "${greeting}", never a different one.
 Include:
 1. A warm 1-sentence greeting with the student's name
 2. Today's top 3 study priorities — pick the most incomplete/urgent courses and suggest specific subtopics (be specific with names, not generic)
@@ -196,7 +201,7 @@ Do NOT include <html>, <head>, or <body> tags. Keep it concise — under 400 wor
 <body>
   <div class="header">
     <div class="brand">Framer Agent</div>
-    <h1>Good morning, ${firstName}</h1>
+    <h1>${greeting}, ${firstName}</h1>
     <div class="date">${todayStr}</div>
   </div>
   ${htmlContent}

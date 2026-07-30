@@ -22,6 +22,7 @@ import {
 } from '@/lib/google-calendar'
 import { webpush } from '@/lib/web-push'
 import type { ExamOverride } from '@/lib/agent/merge-context'
+import { sendBriefingEmail } from '@/lib/agent/email-briefing'
 
 const TZ_OFFSET = '+06:00' // Asia/Dhaka
 
@@ -130,6 +131,63 @@ export const actionTools = [
       },
     },
   },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'add_plan_to_calendar',
+      description:
+        "Add a whole study plan to the student's Google Calendar in one call. ONLY call this after the student has SEEN the plan and explicitly confirmed. Use the exact blocks you showed them.",
+      parameters: {
+        type: 'object',
+        properties: {
+          blocks: {
+            type: 'array',
+            description: 'The study blocks to create, in order.',
+            items: {
+              type: 'object',
+              properties: {
+                title: { type: 'string', description: 'e.g. "Study: Computer Networks"' },
+                description: { type: 'string', description: 'Optional focus topics' },
+                startDateTime: {
+                  type: 'string',
+                  description: 'ISO 8601 local start, e.g. "2026-06-26T09:00:00"',
+                },
+                endDateTime: {
+                  type: 'string',
+                  description: 'ISO 8601 local end, e.g. "2026-06-26T10:30:00"',
+                },
+              },
+              required: ['title', 'startDateTime', 'endDateTime'],
+            },
+          },
+        },
+        required: ['blocks'],
+      },
+    },
+  },
+  {
+    type: 'function' as const,
+    function: {
+      name: 'send_email',
+      description:
+        "Email the student their study briefing for today or tomorrow — the plan blocks, priorities and upcoming deadlines. Call this whenever they ask you to email their schedule, routine or study blocks.",
+      parameters: {
+        type: 'object',
+        properties: {
+          to: {
+            type: 'string',
+            description:
+              'Optional recipient. Omit to use the address configured in their settings.',
+          },
+          dayOffset: {
+            type: 'number',
+            description: '0 for today (default), 1 for tomorrow.',
+          },
+        },
+        required: [],
+      },
+    },
+  },
 ]
 
 export interface ActionArgs {
@@ -146,6 +204,16 @@ export interface ActionArgs {
   courseCode?: string
   date?: string
   body?: string
+  /** add_plan_to_calendar */
+  blocks?: {
+    title?: string
+    description?: string
+    startDateTime?: string
+    endDateTime?: string
+  }[]
+  /** send_email */
+  to?: string
+  dayOffset?: number
 }
 
 /** Course shape the actions need — kept loose to work with both context shapes. */
@@ -268,11 +336,17 @@ async function markTopicComplete(args: ActionArgs, ctx: ActionContext): Promise<
   return { updated: true, course: course.name, topic: topic.title, completed }
 }
 
-async function addToCalendar(args: ActionArgs, ctx: ActionContext): Promise<unknown> {
-  if (!args.startDateTime || !args.endDateTime || !args.title) {
-    return { error: 'title, startDateTime and endDateTime are required' }
-  }
+/** Strip any timezone suffix the LLM may have included, before appending ours. */
+const stripTz = (dt: string) => dt.replace(/([+-]\d{2}:\d{2}|Z)$/, '')
 
+/**
+ * Resolve a usable Google access token for this user, refreshing and persisting
+ * it when needed. Returns an `error` string instead of throwing so callers can
+ * report the real reason to the student.
+ */
+async function resolveGoogleAccessToken(
+  ctx: ActionContext
+): Promise<{ accessToken: string } | { error: string }> {
   const rows = await db
     .select({ googleTokens: studySettings.googleTokens })
     .from(studySettings)
@@ -295,9 +369,18 @@ async function addToCalendar(args: ActionArgs, ctx: ActionContext): Promise<unkn
       .where(eq(studySettings.framEditUserId, ctx.userId))
   }
 
-  // Strip any existing timezone suffix the LLM may have included before appending ours.
-  const stripTz = (dt: string) => dt.replace(/([+-]\d{2}:\d{2}|Z)$/, '')
-  const created = await createCalendarEvent(accessToken, {
+  return { accessToken }
+}
+
+async function addToCalendar(args: ActionArgs, ctx: ActionContext): Promise<unknown> {
+  if (!args.startDateTime || !args.endDateTime || !args.title) {
+    return { error: 'title, startDateTime and endDateTime are required' }
+  }
+
+  const auth = await resolveGoogleAccessToken(ctx)
+  if ('error' in auth) return auth
+
+  const created = await createCalendarEvent(auth.accessToken, {
     summary: args.title,
     description: args.description ?? 'Scheduled by Framer Agent.',
     startDateTime: `${stripTz(args.startDateTime)}${TZ_OFFSET}`,
@@ -306,6 +389,55 @@ async function addToCalendar(args: ActionArgs, ctx: ActionContext): Promise<unkn
   })
 
   return { created: true, eventId: created.id, title: args.title, start: args.startDateTime }
+}
+
+/**
+ * Push a whole study plan in one call. Reports per-block outcomes so the agent
+ * can tell the student exactly what landed — partial success is common when a
+ * token expires mid-run, and silently claiming "done" would be a lie.
+ */
+async function addPlanToCalendar(args: ActionArgs, ctx: ActionContext): Promise<unknown> {
+  const blocks = args.blocks ?? []
+  if (blocks.length === 0) return { error: 'blocks is required and must not be empty' }
+
+  const auth = await resolveGoogleAccessToken(ctx)
+  if ('error' in auth) return auth
+
+  const added: { title: string; start: string; eventId?: string }[] = []
+  const errors: { title: string; reason: string }[] = []
+
+  for (const b of blocks) {
+    if (!b?.title || !b?.startDateTime || !b?.endDateTime) {
+      errors.push({ title: b?.title ?? '(untitled)', reason: 'missing title/start/end' })
+      continue
+    }
+    try {
+      const created = await createCalendarEvent(auth.accessToken, {
+        summary: b.title,
+        description: b.description ?? 'Scheduled by Framer Agent.',
+        startDateTime: `${stripTz(b.startDateTime)}${TZ_OFFSET}`,
+        endDateTime: `${stripTz(b.endDateTime)}${TZ_OFFSET}`,
+        colorId: '9',
+      })
+      added.push({ title: b.title, start: b.startDateTime, eventId: created.id })
+    } catch (e) {
+      errors.push({ title: b.title, reason: e instanceof Error ? e.message : String(e) })
+    }
+  }
+
+  return { added: added.length, failed: errors.length, events: added, errors }
+}
+
+async function sendEmailBriefing(args: ActionArgs, ctx: ActionContext): Promise<unknown> {
+  const result = await sendBriefingEmail({
+    userId: ctx.userId,
+    to: args.to,
+    dayOffset: args.dayOffset,
+    actionType: 'agent_email_briefing',
+  })
+  return result.ok
+    ? { sent: true, to: result.to, blockCount: result.blockCount, subject: result.subject }
+    : { error: result.error }
 }
 
 async function setExamDate(args: ActionArgs, ctx: ActionContext): Promise<unknown> {
@@ -394,6 +526,12 @@ export async function executeAction(
         break
       case 'send_reminder':
         result = await sendReminder(args, ctx)
+        break
+      case 'add_plan_to_calendar':
+        result = await addPlanToCalendar(args, ctx)
+        break
+      case 'send_email':
+        result = await sendEmailBriefing(args, ctx)
         break
       default:
         return null // not an action tool — caller handles read-tools

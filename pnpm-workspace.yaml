@@ -1,5 +1,13 @@
+# pnpm 11 defaults strict-dep-builds to true, which turns "ignored build scripts"
+# into a FATAL error (ERR_PNPM_IGNORED_BUILDS) — this is what was failing every
+# Vercel build since the pnpm 11 bump. pnpm 11 also does not honor the
+# onlyBuiltDependencies allowlist below for these packages, so we downgrade the
+# ignored-builds check to a warning. The skipped packages (esbuild, msw, sharp,
+# unrs-resolver) are dev-only or optional-at-runtime and are not needed for a
+# Turbopack `next build` — Vercel optimizes images at the edge, not via sharp.
+strictDepBuilds: false
 onlyBuiltDependencies:
-  - '@tailwindcss/oxide'
+  - "@tailwindcss/oxide"
   - esbuild
   - msw
   - sharp

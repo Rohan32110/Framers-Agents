@@ -27,3 +27,21 @@ jobs:
           curl -fsS -X GET \
             -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
             "https://framers-agent.vercel.app/api/cron/watchdog"
+
+      # Calendar auto-sync: pushes the DAYS 1-7 study plan to Google Calendar
+      # for opt-in users (calendar-push in daily-tasks owns today; this covers
+      # the rest of the week). Dedups to once-per-user-per-day internally.
+      - name: Trigger calendar auto-sync
+        run: |
+          curl -fsS -X GET \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "https://framers-agent.vercel.app/api/cron/calendar-sync"
+
+      # Morning briefing push: sends the good-morning push notification to users
+      # with a push subscription. Fires once per user per day (guarded by the
+      # notification_queue row it writes).
+      - name: Trigger morning briefing push
+        run: |
+          curl -fsS -X GET \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "https://framers-agent.vercel.app/api/cron/morning-briefing"

@@ -3,30 +3,20 @@ import { studySettings } from '@/lib/db/schema'
 import { eq } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { GROQ_MODELS } from '@/lib/groq'
+import { userIdFromBearer } from '@/lib/cron-auth'
 
 /** Accept a model only if it's a known Groq model; otherwise store null. */
 function sanitizeModel(value: unknown): string | null {
   return typeof value === 'string' && GROQ_MODELS.includes(value) ? value : null
 }
 
-/** Derive a stable user ID from the Supabase JWT sub claim */
-function getUserIdFromAuth(authHeader: string): string | null {
-  try {
-    const token = authHeader.replace('Bearer ', '')
-    const parts = token.split('.')
-    if (parts.length !== 3) return null
-    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString())
-    return payload.sub ?? null
-  } catch {
-    return null
-  }
-}
-
 export async function GET(request: Request) {
   const authHeader = request.headers.get('Authorization')
   if (!authHeader) return Response.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const userId = getUserIdFromAuth(authHeader)
+  // Verify the JWT signature server-side — a bare base64 decode of `sub` would
+  // let a forged token read/overwrite any user's settings and Google tokens.
+  const userId = await userIdFromBearer(authHeader)
   if (!userId) return Response.json({ error: 'Invalid token' }, { status: 401 })
 
   const rows = await db
@@ -69,7 +59,7 @@ export async function POST(request: Request) {
   const authHeader = request.headers.get('Authorization')
   if (!authHeader) return Response.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const userId = getUserIdFromAuth(authHeader)
+  const userId = await userIdFromBearer(authHeader)
   if (!userId) return Response.json({ error: 'Invalid token' }, { status: 401 })
 
   const body = await request.json()

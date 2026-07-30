@@ -27,3 +27,16 @@ export function firstNameOf(
 export function asStudentContext(value: unknown): StudentContext {
   return value as StudentContext
 }
+
+/**
+ * "Good morning" / "Good afternoon" / "Good evening" for a 24h hour.
+ *
+ * Shared by the dashboard greeting and the briefing emails so the two can't
+ * drift — the cron previously hardcoded "Good morning" and greeted evening
+ * sends incorrectly.
+ */
+export function greetingForHour(hour: number): string {
+  if (hour < 12) return 'Good morning'
+  if (hour < 17) return 'Good afternoon'
+  return 'Good evening'
+}

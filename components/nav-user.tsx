@@ -7,13 +7,11 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useStudentData } from "@/hooks/use-student-data";
 import {
-  UserIcon,
   BellIcon,
   SettingsIcon,
   LogOutIcon,
@@ -61,37 +59,35 @@ export function NavUser() {
         }
       >
         <Avatar className="size-8 cursor-pointer">
-          <AvatarFallback className="text-xs font-semibold bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300">
+          <AvatarFallback className="text-xs font-semibold bg-muted text-foreground dark:bg-muted dark:text-foreground">
             {initials(name)}
           </AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuItem className="flex items-center justify-start gap-2 pointer-events-none">
-          <DropdownMenuLabel className="flex items-center gap-3">
-            <Avatar className="size-10">
-              <AvatarFallback className="text-sm font-semibold bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300">
-                {initials(name)}
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex flex-col">
-              <span className="font-medium text-foreground text-sm">
-                {name}
+        <div className="flex items-center gap-3 px-1.5 py-1.5">
+          <Avatar className="size-10 shrink-0">
+            <AvatarFallback className="text-sm font-semibold bg-muted text-foreground dark:bg-muted dark:text-foreground">
+              {initials(name)}
+            </AvatarFallback>
+          </Avatar>
+          <div className="flex min-w-0 flex-col">
+            <span className="font-medium text-foreground text-sm truncate">
+              {name}
+            </span>
+            {email && (
+              <span className="text-xs text-muted-foreground truncate">
+                {email}
               </span>
-              {email && (
-                <span className="text-xs text-muted-foreground truncate max-w-40">
-                  {email}
-                </span>
-              )}
-              {dept && (
-                <span className="text-[10px] text-muted-foreground">
-                  {dept}
-                </span>
-              )}
-            </div>
-          </DropdownMenuLabel>
-        </DropdownMenuItem>
+            )}
+            {dept && (
+              <span className="text-[10px] text-muted-foreground truncate">
+                {dept}
+              </span>
+            )}
+          </div>
+        </div>
 
         <DropdownMenuSeparator />
 
@@ -118,10 +114,6 @@ export function NavUser() {
           >
             <SettingsIcon />
             Preferences
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => router.push("/framer-agent")}>
-            <UserIcon />
-            Profile
           </DropdownMenuItem>
         </DropdownMenuGroup>
 

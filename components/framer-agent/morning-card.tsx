@@ -25,21 +25,21 @@ interface MorningCardProps {
 const itemStyles = {
   red: {
     bg: 'bg-[#FEF2F2]',
-    border: 'border-[#FCA5A5]',
-    icon: <AlertCircle className="w-4 h-4 text-[#EF4444]" />,
-    title: 'text-[#DC2626]',
+    border: 'border-sky-accent',
+    icon: <AlertCircle className="w-4 h-4 text-sky-accent" />,
+    title: 'text-sky-accent',
   },
   amber: {
     bg: 'bg-[#FFFBEB]',
-    border: 'border-[#FCD34D]',
-    icon: <Clock className="w-4 h-4 text-[#F59E0B]" />,
-    title: 'text-[#D97706]',
+    border: 'border-sky-accent',
+    icon: <Clock className="w-4 h-4 text-sky-accent" />,
+    title: 'text-sky-accent',
   },
   blue: {
     bg: 'bg-[#EEF0FF]',
     border: 'border-[#C7D2FE]',
-    icon: <BookOpen className="w-4 h-4 text-[#6C63FF]" />,
-    title: 'text-[#6C63FF]',
+    icon: <BookOpen className="w-4 h-4 text-sky-accent" />,
+    title: 'text-sky-accent',
   },
 }
 
@@ -88,7 +88,7 @@ export function MorningCard({ firstName, urgentExams, lowProgressCourses, onDism
       {/* Header */}
       <div className="px-4 pt-4 pb-3 border-b border-[#E8E8EC] bg-[#F7F7F8]">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-[#6C63FF] flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded-xl bg-sky-accent flex items-center justify-center shrink-0">
             <span className="text-white text-sm" aria-hidden="true">☀️</span>
           </div>
           <div>
@@ -125,7 +125,7 @@ export function MorningCard({ firstName, urgentExams, lowProgressCourses, onDism
       <div className="px-3 pb-3">
         <button
           onClick={handleDismiss}
-          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#6C63FF] hover:bg-[#5A52E8] text-white text-[14px] font-medium transition-colors"
+          className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-sky-accent hover:bg-[#5A52E8] text-white text-[14px] font-medium transition-colors"
         >
           {"Let's go"} <ArrowRight className="w-4 h-4" />
         </button>

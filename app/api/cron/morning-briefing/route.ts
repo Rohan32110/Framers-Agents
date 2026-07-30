@@ -5,6 +5,8 @@ import { webpush } from '@/lib/web-push'
 import { groqWithFallback } from '@/lib/groq'
 import { firstNameOf } from '@/lib/utils'
 import { isAuthorizedCron } from '@/lib/cron-auth'
+import { db } from '@/lib/db'
+import { studySettings } from '@/lib/db/schema'
 
 export async function GET(request: Request) {
   if (!isAuthorizedCron(request)) {
@@ -25,8 +27,47 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
+  // Current Dhaka time, used to fire each user's briefing at THEIR chosen
+  // morningBriefingTime — not at whatever tick happens to run first. Mirrors the
+  // window logic in cron/morning-email so the push and the email agree on "when".
+  const dhakaParts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Dhaka', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(new Date())
+  const dhakaHour = Number(dhakaParts.find((p) => p.type === 'hour')?.value ?? '0')
+  const dhakaMinute = Number(dhakaParts.find((p) => p.type === 'minute')?.value ?? '0')
+  const nowWindow = Math.floor(dhakaMinute / 15) * 15
+
+  // Per-user chosen briefing time (HH:MM). Absent row → default 08:00.
+  const settingsRows = await db
+    .select({ userId: studySettings.framEditUserId, time: studySettings.morningBriefingTime })
+    .from(studySettings)
+  const timeByUser = new Map(settingsRows.map((r) => [r.userId, (r.time ?? '08:00').slice(0, 5)]))
+
+  // Once-per-user-per-day guard. The GitHub Actions scheduler pings this every
+  // 15 minutes, so without this every user would get ~96 morning pushes a day.
+  const dhakaToday = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date())
+  const startOfDhakaDay = new Date(`${dhakaToday}T00:00:00+06:00`).toISOString()
+
   const results = await Promise.allSettled(
     (subscriptions ?? []).map(async (sub: { user_id: string; subscription: PushSubscriptionJSON }) => {
+      // Only fire in the 15-min Dhaka window matching this user's chosen time.
+      const chosen = timeByUser.get(sub.user_id) ?? '08:00'
+      const [ch, cm] = chosen.split(':').map(Number)
+      if (!Number.isFinite(ch)) return
+      if (ch !== dhakaHour || Math.floor((cm || 0) / 15) * 15 !== nowWindow) return
+
+      // Skip users who already got today's morning briefing.
+      const { data: alreadySent } = await supabase
+        .from('notification_queue')
+        .select('id')
+        .eq('user_id', sub.user_id)
+        .eq('notification_type', 'morning_briefing')
+        .gte('sent_at', startOfDhakaDay)
+        .limit(1)
+      if (alreadySent && alreadySent.length > 0) return
+
       const ctx = await getStudentContext(sub.user_id)
       if (!ctx) return
 
@@ -63,7 +104,8 @@ export async function GET(request: Request) {
         // Subscription may have expired — could delete it here
       }
 
-      // Log to notification_queue
+      // Log to notification_queue (awaited — this row is ALSO the dedup guard,
+      // so it must be flushed before the function returns).
       await supabase.from('notification_queue').insert({
         user_id: sub.user_id,
         title,

@@ -23,7 +23,7 @@ export function QuickActions({
           key={action.label}
           onClick={() => onSelect(action.message)}
           disabled={disabled}
-          className="flex items-center px-3 py-2 rounded-xl border border-[#E8E8EC] bg-white text-[13px] font-medium text-[#0A0A0F] whitespace-nowrap shrink-0 hover:border-[#6C63FF]/40 hover:bg-[#EEF0FF] hover:text-[#6C63FF] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+          className="flex items-center px-3 py-2 rounded-xl border border-[#E8E8EC] bg-white text-[13px] font-medium text-[#0A0A0F] whitespace-nowrap shrink-0 hover:border-sky-accent/40 hover:bg-[#EEF0FF] hover:text-sky-accent transition-all disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {action.label}
         </button>

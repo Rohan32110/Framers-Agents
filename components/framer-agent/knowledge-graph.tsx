@@ -36,9 +36,9 @@ interface NodeDetail {
 // ── Course colour palette ─────────────────────────────────────────────────────
 
 const COURSE_COLORS = [
-  '#5B4FE8', '#0EA5E9', '#10B981', '#F59E0B',
-  '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6',
-  '#F97316', '#06B6D4', '#84CC16', '#A855F7',
+  '#5B4FE8', 'var(--accent-sky)', 'var(--accent-sky)', 'var(--accent-sky)',
+  'var(--accent-sky)', 'var(--accent-sky)', 'var(--accent-sky)', '#14B8A6',
+  '#F97316', 'var(--accent-sky)', '#84CC16', '#A855F7',
 ]
 
 // ── Distribute N topics across exactly 8 segments ────────────────────────────
@@ -250,7 +250,7 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
     const isDark = document.documentElement.classList.contains('dark')
     const linkColorSeg = isDark ? '#C7C4F7' : '#8B6CF8'
     const linkColorCourse = isDark ? '#E2E8F0' : '#CBD5E1'
-    const linkColorSub = isDark ? '#EDE9FE' : '#C4B5FD'
+    const linkColorSub = isDark ? '#EDE9FE' : 'var(--accent-sky)'
     const labelStroke = isDark ? '#0F1120' : '#ffffff'
     const labelFill = isDark ? '#C4C8E8' : '#334155'
     const labelFillCompleted = isDark ? '#6B7494' : '#94A3B8'
@@ -317,7 +317,7 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
       // Main circle
       g2.append('circle').attr('r', d.radius)
         .attr('fill', d.color)
-        .attr('filter', 'drop-shadow(0 3px 8px rgba(91,79,232,0.25))')
+        .attr('filter', 'drop-shadow(0 3px 8px var(--border))')
       // Label
       g2.append('text')
         .attr('text-anchor', 'middle').attr('dominant-baseline', 'central')
@@ -431,17 +431,17 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
   return (
     <div className="flex h-full overflow-hidden">
       {/* Left sidebar */}
-      <aside className="w-60 shrink-0 border-r border-border flex flex-col overflow-hidden" style={{ background: 'var(--bg-surface)' }}>
+      <aside className="w-60 shrink-0 border-r border-border flex flex-col overflow-hidden" style={{ background: 'var(--card)' }}>
         <div className="p-4 border-b border-border">
           <div className="relative">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--muted-foreground)' }} />
             <input
               type="text"
               placeholder="Search topics..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="w-full pl-8 pr-3 py-1.5 text-sm border border-border rounded-lg focus:outline-none"
-              style={{ background: 'var(--bg-input)', color: 'var(--text-primary)' }}
+              style={{ background: 'var(--muted)', color: 'var(--foreground)' }}
             />
           </div>
         </div>
@@ -455,11 +455,11 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
                 onClick={() => setActiveCourse(null)}
                 className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors"
                 style={!activeCourse
-                  ? { background: 'rgba(108,79,248,0.1)', color: 'var(--accent-violet)' }
-                  : { color: 'var(--text-secondary)' }}
+                  ? { background: 'var(--muted)', color: 'var(--accent-sky)' }
+                  : { color: 'var(--muted-foreground)' }}
               >
                 All courses
-                <span className="ml-auto text-[10px]" style={{ color: 'var(--text-muted)' }}>{courses.length}</span>
+                <span className="ml-auto text-[10px]" style={{ color: 'var(--muted-foreground)' }}>{courses.length}</span>
               </button>
               {courseList.map((c) => (
                 <button
@@ -467,8 +467,8 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
                   onClick={() => setActiveCourse(activeCourse === c.id ? null : c.id)}
                   className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors"
                   style={activeCourse === c.id
-                    ? { background: 'rgba(108,79,248,0.1)', color: 'var(--accent-violet)' }
-                    : { color: 'var(--text-secondary)' }}
+                    ? { background: 'var(--muted)', color: 'var(--accent-sky)' }
+                    : { color: 'var(--muted-foreground)' }}
                 >
                   <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: c.color }} />
                   <span className="truncate flex-1 text-left">{c.code || c.name}</span>
@@ -488,8 +488,8 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
                   onClick={() => setFilter(f)}
                   className="px-2.5 py-1.5 rounded-lg text-xs font-medium capitalize transition-colors text-left"
                   style={filter === f
-                    ? { background: 'rgba(108,79,248,0.1)', color: 'var(--accent-violet)' }
-                    : { color: 'var(--text-secondary)' }}
+                    ? { background: 'var(--muted)', color: 'var(--accent-sky)' }
+                    : { color: 'var(--muted-foreground)' }}
                 >
                   {f === 'all' ? 'All subtopics' : f === 'incomplete' ? 'Incomplete only' : 'Completed only'}
                 </button>
@@ -499,30 +499,30 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
 
           {/* Legend */}
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-widest mb-2" style={{ color: 'var(--text-muted)' }}>Legend</p>
-            <div className="flex flex-col gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            <p className="text-[10px] font-semibold uppercase tracking-widest mb-2" style={{ color: 'var(--muted-foreground)' }}>Legend</p>
+            <div className="flex flex-col gap-2 text-xs" style={{ color: 'var(--muted-foreground)' }}>
               <div className="flex items-center gap-2">
-                <div className="w-5 h-5 rounded-full shrink-0" style={{ background: 'var(--accent-violet)' }} />
+                <div className="w-5 h-5 rounded-full shrink-0" style={{ background: 'var(--accent-sky)' }} />
                 <span>Course</span>
               </div>
               <div className="flex items-center gap-2">
-                <div className="w-4 h-4 rounded-full border-2 shrink-0" style={{ borderColor: 'var(--accent-violet)', background: 'rgba(108,79,248,0.1)' }} />
+                <div className="w-4 h-4 rounded-full border-2 shrink-0" style={{ borderColor: 'var(--accent-sky)', background: 'var(--muted)' }} />
                 <span>Segment (1–8)</span>
               </div>
               <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full border-2 shrink-0" style={{ borderColor: 'var(--accent-violet)', background: 'var(--bg-card)' }} />
+                <div className="w-3 h-3 rounded-full border-2 shrink-0" style={{ borderColor: 'var(--accent-sky)', background: 'var(--card)' }} />
                 <span>Subtopic (incomplete)</span>
               </div>
               <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full shrink-0" style={{ background: 'var(--accent-violet)' }} />
+                <div className="w-3 h-3 rounded-full shrink-0" style={{ background: 'var(--accent-sky)' }} />
                 <span>Subtopic (done)</span>
               </div>
-              <div className="flex items-center gap-2 mt-1 pt-2" style={{ borderTop: '1px solid var(--border-subtle)' }}>
-                <div className="w-5 h-0 border-t-2 shrink-0" style={{ borderColor: 'var(--border-mid)' }} />
+              <div className="flex items-center gap-2 mt-1 pt-2" style={{ borderTop: '1px solid var(--border)' }}>
+                <div className="w-5 h-0 border-t-2 shrink-0" style={{ borderColor: 'var(--border)' }} />
                 <span>Course → Segment</span>
               </div>
               <div className="flex items-center gap-2">
-                <div className="w-5 h-0 border-t-2 border-dashed shrink-0" style={{ borderColor: 'var(--accent-violet)', opacity: 0.5 }} />
+                <div className="w-5 h-0 border-t-2 border-dashed shrink-0" style={{ borderColor: 'var(--accent-sky)', opacity: 0.5 }} />
                 <span>Segment sequence</span>
               </div>
             </div>
@@ -533,8 +533,8 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
       {/* Canvas area */}
       <div className="flex-1 flex flex-col min-w-0 relative overflow-hidden">
         {/* Toolbar */}
-        <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border shrink-0" style={{ background: 'var(--bg-surface)' }}>
-          <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+        <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border shrink-0" style={{ background: 'var(--card)' }}>
+          <span className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>
             {activeCourse
               ? (courses.find((c) => c.id === activeCourse)?.name ?? 'Course')
               : 'All Courses — Knowledge Graph'}
@@ -568,7 +568,7 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
         </div>
 
         {/* SVG canvas */}
-        <div ref={containerRef} className="flex-1 relative overflow-hidden" style={{ background: 'var(--bg-base)' }}>
+        <div ref={containerRef} className="flex-1 relative overflow-hidden" style={{ background: 'var(--background)' }}>
           <svg ref={svgRef} className="w-full h-full" />
 
           {courses.length === 0 && (
@@ -584,8 +584,8 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
 
         {/* Node detail panel */}
         {detail && (
-          <div className="absolute right-4 top-16 w-80 border border-border rounded-lg overflow-hidden z-10 card-shadow" style={{ background: 'var(--bg-card)' }}>
-            <div className="flex items-center justify-between px-4 py-3 border-b border-border" style={{ background: 'var(--bg-elevated)' }}>
+          <div className="absolute right-4 top-16 w-80 border border-border rounded-lg overflow-hidden z-10 card-shadow" style={{ background: 'var(--card)' }}>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border" style={{ background: 'var(--muted)' }}>
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: detail.node.color }} />
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -603,8 +603,8 @@ export function KnowledgeGraph({ courses }: KnowledgeGraphProps) {
                 <span
                   className="inline-flex items-center text-xs font-medium px-2 py-0.5 rounded-full mb-3"
                   style={detail.node.completed
-                    ? { background: 'rgba(16,185,129,0.1)', color: 'var(--status-green)', border: '1px solid rgba(16,185,129,0.2)' }
-                    : { background: 'rgba(245,158,11,0.1)', color: 'var(--status-amber)', border: '1px solid rgba(245,158,11,0.2)' }
+                    ? { background: 'var(--muted)', color: 'var(--accent-sky)', border: '1px solid var(--border)' }
+                    : { background: 'var(--muted)', color: 'var(--muted-foreground)', border: '1px solid var(--border)' }
                   }
                 >
                   {detail.node.completed ? 'Completed' : 'Not yet completed'}

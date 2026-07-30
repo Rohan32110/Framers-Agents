@@ -1,18 +1,21 @@
-import { Sparkles } from 'lucide-react'
+import { BrandLogo } from '@/components/brand-logo'
 
 export function TypingIndicator() {
   return (
-    <div className="flex items-center gap-2.5 mb-3">
-      <div className="w-7 h-7 rounded-lg bg-[#EEF0FF] flex items-center justify-center shrink-0">
-        <Sparkles className="w-3.5 h-3.5 text-[#6C63FF]" />
-      </div>
-      <div className="bg-[#F7F7F8] border border-[#E8E8EC] px-4 py-3 rounded-[4px_18px_18px_18px]">
+    <div className="mb-3 flex items-center gap-2.5">
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border bg-card">
+        <BrandLogo size={16} />
+      </span>
+      <div className="rounded-[4px_16px_16px_16px] border bg-card px-3.5 py-2.5">
         <div className="flex items-center gap-1.5">
           {[0, 1, 2].map((i) => (
-            <div
+            <span
               key={i}
-              className="w-1.5 h-1.5 rounded-full bg-[#9999AA] animate-bounce"
-              style={{ animationDelay: `${i * 150}ms`, animationDuration: '1s' }}
+              className="size-1.5 rounded-full bg-muted-foreground"
+              style={{
+                animation: 'blink-dot 1.2s cubic-bezier(0.22, 1, 0.36, 1) infinite',
+                animationDelay: `${i * 150}ms`,
+              }}
             />
           ))}
         </div>

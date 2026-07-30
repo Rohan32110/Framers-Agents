@@ -52,7 +52,7 @@ export function AssignmentChecklist({ title, due, tasks }: AssignmentChecklistPr
       {/* Progress bar */}
       <div className="w-full h-1.5 bg-white/5 rounded-full overflow-hidden">
         <div
-          className="h-full bg-[#6C63FF] rounded-full transition-all duration-500"
+          className="h-full bg-sky-accent rounded-full transition-all duration-500"
           style={{ width: total > 0 ? `${(done / total) * 100}%` : '0%' }}
         />
       </div>
@@ -66,15 +66,15 @@ export function AssignmentChecklist({ title, due, tasks }: AssignmentChecklistPr
                 onClick={() => toggle(i)}
                 className={`shrink-0 w-5 h-5 rounded-md border flex items-center justify-center transition-colors mt-0.5 ${
                   isDone
-                    ? 'bg-[#6C63FF] border-[#6C63FF]'
-                    : 'border-white/20 hover:border-[#6C63FF]/50'
+                    ? 'bg-sky-accent border-sky-accent'
+                    : 'border-white/20 hover:border-sky-accent/50'
                 }`}
                 aria-label={isDone ? 'Mark incomplete' : 'Mark complete'}
               >
                 {isDone && <Check size={11} className="text-white" />}
               </button>
               <div className="flex-1 min-w-0">
-                <p className="text-[10px] text-[#6C63FF]/70 uppercase tracking-wide">
+                <p className="text-[10px] text-sky-accent/70 uppercase tracking-wide">
                   Day {task.day} · {task.date}
                 </p>
                 <p className={`text-sm mt-0.5 ${isDone ? 'text-[#8B8BA0] line-through' : 'text-white'}`}>
