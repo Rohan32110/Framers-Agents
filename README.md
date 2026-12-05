@@ -4,7 +4,7 @@
 
 Framedit Agent works on top of a student's real Framedit data: their courses, syllabus progress and upcoming exams. It is more than a chatbot. It looks at where a student stands, decides what matters, builds time-blocked study plans and acts on them through Google Calendar, push notifications, email and syllabus updates. It also runs on its own in the background and learns from what the student actually does.
 
-![Framedit Agent preview](public/preview.png)
+[![Framedit.tech](public/framedit-preview.png)](https://www.framedit.tech)
 
 ---
 
